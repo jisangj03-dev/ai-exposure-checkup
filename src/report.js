@@ -40,6 +40,16 @@ export const isBranch = (name, own) => {
   return own.some((o) => o.length >= 2 && n.startsWith(o) && /^(.*(점|매장))?$/.test(n.slice(o.length)));
 };
 
+// 여러 낱말 이름은 첫 낱말을 브랜드로 본다: '바리스타룰스 플란넬드립 라떼' → '바리스타룰스', '고정현헤어 청라 1호점' → '고정현헤어'.
+// 첫 낱말이 한 글자이거나 일반 말(카페·커피·헤어)·동네 이름(강남·홍대·○○역)이면 묶지 않고 이름 그대로 쓴다.
+// ponytail: 동네 이름은 자주 나오는 것만 적은 목록이라, 목록 밖 동네로 시작하는 두 가게가 한 이름으로 묶일 수 있다.
+const LEAD = /^(카페|커피|cafe|coffee|the|더|헤어|미용실|뷰티|살롱|salon|치과|병원|의원|한의원|서울|부산|대구|인천|광주|대전|울산|세종|경기|제주|강남|강북|강서|강동|서초|송파|홍대|신촌|명동|건대|잠실|청라|분당|판교|일산|수원|성수|합정|연남|이태원|압구정|청담|신사|역삼|선릉|논현|종로|여의도|목동|노원|마포|용산|성남|부천|안양|해운대|서면|동성로)$|(역|동|구|시)$/i;
+export const brandOf = (name) => {
+  const s = String(name || '').trim();
+  const w = s.split(/\s+/);
+  return w.length > 1 && [...w[0]].length >= 2 && !LEAD.test(w[0]) ? w[0] : s;
+};
+
 // 경쟁자로 셀 순위 행: 우리, 우리 이름으로 시작하거나 우리 이름의 앞부분인 행(지점·제품·본사), 업체 아닌 이름,
 // 더 짧은 다른 행 이름으로 시작하는 행(그 업체의 지점·제품: '모모스커피 스페셜티 아메리카노 스틱')을 뺀다.
 export function rivalRows(rows, entityId, names = []) {
@@ -69,7 +79,7 @@ export function surfaceCells(matrix, entityId, names = []) {
     let rival = null;
     for (const r of others) {
       const c = r.cells?.[i];
-      if (c && c.mentions > 0 && (!rival || c.mentions > rival.mentions)) rival = { name: r.name, id: r.id, mentions: c.mentions };
+      if (c && c.mentions > 0 && (!rival || c.mentions > rival.mentions)) rival = { name: brandOf(r.name), id: r.id, mentions: c.mentions };
     }
     const measured = cell && cell.trials > 0;
     return {
@@ -135,7 +145,7 @@ export function quoteAround(text, name) {
 
 // 한 질문의 이번 주 원래 답변들에서 우리 이름이 나왔는지, 누가 나왔는지 센다.
 // 우리 이름: 답 글 안에 이름·별칭이 적혔거나, GenRank가 그 답에서 우리 개체를 뽑은 것(글에 그대로 없으면 inText:false).
-// 대신 나온 이름: 이 업종 순위 행(rows)에 든 업체만, 지점·제품은 그 업체 이름으로 묶어 답마다 한 번.
+// 대신 나온 이름: 이 업종 순위 행(rows)에 든 이름만, 지점·제품은 브랜드(더 짧은 순위 행 또는 첫 낱말)로 묶어 답마다 한 번.
 // rows가 없으면(시험) 개체마다 따로 센다.
 export function readAnswers(result, entityId, models, names = [], rows = null) {
   const nameOf = new Map((models || []).map((m) => [m.model_id, aiKo(m.name)]));
@@ -152,7 +162,9 @@ export function readAnswers(result, entityId, models, names = [], rows = null) {
     const n = norm(e.name);
     const pre = rows.filter((x) => norm(x.name).length >= 2 && n.startsWith(norm(x.name))).sort((a, b) => a.name.length - b.name.length)[0];
     const r = pre || rows.find((x) => x.id === e.id);
-    return r && pool.includes(r) ? { key: r.id, name: r.name } : null;
+    if (!r || !pool.includes(r)) return null;
+    const b = brandOf(r.name);
+    return own.includes(norm(b)) ? null : { key: norm(b), name: b };
   };
   const rivals = new Map();
   let named = 0, noPick = 0;
@@ -215,10 +227,14 @@ export function ownOrMeta(d, names, website) {
 const MIN_CITED = 3;
 
 // 업종 답변이 많이 인용한 출처 중, GenRank가 집계한 이 업체 이름이 나온 답의 출처(overview sources)에 없는 곳.
+// 쇼핑몰·공공 사이트는 가게가 정보를 올릴 곳이 아니라 뺀다. 네이버 지도와 플레이스는 같은 곳이라 한 줄로 친다.
+const siteKey = (d) => (/(^|\.)(map|place)\.naver\.com$/.test(d) ? 'naver-place' : d);
 export function sourceGaps(citations, mySources, n = 5, names = [], website = null) {
-  const mine = new Set((mySources || []).map((s) => s.domain));
+  const mine = new Set((mySources || []).map((s) => siteKey(s.domain)));
+  const seen = new Set();
   return (citations.domains || [])
-    .filter((d) => d.responses >= MIN_CITED && !mine.has(d.domain) && !ownOrMeta(d, names, website))
+    .filter((d) => d.responses >= MIN_CITED && d.type !== 'shopping' && d.type !== 'public' && !mine.has(siteKey(d.domain)) && !ownOrMeta(d, names, website))
+    .filter((d) => !seen.has(siteKey(d.domain)) && seen.add(siteKey(d.domain)))
     .slice(0, n)
     .map((d) => ({
       domain: d.domain,
@@ -240,27 +256,30 @@ export function actions({ missed, gaps, surfaces, citations, citedWeek, rivalPoo
     out.push({
       kind: 'question',
       title: `“${m.text}”에 답하는 글을 만드세요`,
-      why: `${weekKo(a.weekStart)} 측정에서 이 질문에 AI 답 ${a.answers}개가 나왔고${a.noPick ? `(그중 ${a.noPick}개는 업체를 고르지 않은 답)` : ''}, 답 글 어디에도 당신 이름은 없었습니다. 대신 나온 이름: ${who}.`,
+      why: `${weekKo(a.weekStart)} 측정에서 이 질문에 AI 답 ${a.answers}개가 나왔고${a.noPick ? `(그중 ${a.noPick}개는 업체를 고르지 않은 답)` : ''}, 답 글 어디에도 당신 이름은 없었습니다. 대신 나온 이름(이 업종 순위 상위 50곳 가운데, 제품·지점은 브랜드로 묶음): ${who}.`,
     });
   }
   const g = gaps[0];
   if (g) {
     out.push({
       kind: 'source',
-      title: `${g.domain}에 당신 업체 정보가 있는지 확인하세요`,
+      title: `${g.domain}에 ${g.type === '언론' ? '당신 업체를 다룬 글이' : g.type === '백과·자료' ? '당신 업체 항목이' : '당신 업체 정보가'} 있는지 확인하세요`,
       why: `${weekKo(citedWeek)} 이 업종 AI 답 ${g.responses}개가 이 ${g.type === '기타' ? '' : g.type + ' '}사이트를 인용했습니다. GenRank가 집계한 ‘당신 이름이 나온 답의 출처’에는 이 사이트가 없습니다.`,
     });
   }
-  const weak = surfaces
+  const tipOf = (s) => surfaceTip(s.modelId, citations, weekKo(citedWeek), names, website, g?.domain);
+  const weakList = surfaces
     .filter((s) => s.measured && s.scored && s.rival && s.mentions < s.rival.mentions)
     // 한 번도 안 나온 표면 먼저, 그다음 경쟁자와 차이가 큰 표면
-    .sort((a, b) => (b.mentions === 0) - (a.mentions === 0) || (b.rival.mentions - b.mentions) - (a.rival.mentions - a.mentions))[0];
+    .sort((a, b) => (b.mentions === 0) - (a.mentions === 0) || (b.rival.mentions - b.mentions) - (a.rival.mentions - a.mentions));
+  // 무엇을 할지 근거(그 AI가 인용한 사이트)가 있는 표면을 먼저 고른다.
+  const weak = weakList.find(tipOf) || weakList[0];
   if (weak) {
     out.push({
       kind: 'surface',
       title: `${weak.name}에서 밀리고 있습니다`,
       why: `최근 4주 ${weak.name} 답 ${weak.trials}개 중 당신 이름은 ${weak.mentions}번 나왔습니다. 이 업종 순위 상위 행 가운데 당신 지점·업체 아닌 이름을 뺀 ${rivalPool}곳 중 이 AI 답에 가장 많이 나온 곳은 ${weak.rival.name}, ${weak.rival.mentions}번입니다.`,
-      tip: surfaceTip(weak.modelId, citations, weekKo(citedWeek), names, website, g?.domain),
+      tip: tipOf(weak),
     });
   }
   return out;
@@ -283,7 +302,7 @@ export const eul = (w) => {
 export function surfaceTip(modelId, citations, week, names = [], website = null, skip = null) {
   let best = null;
   for (const d of citations?.domains || []) {
-    if (d.domain === skip || ownOrMeta(d, names, website)) continue;
+    if (d.domain === skip || d.type === 'shopping' || d.type === 'public' || ownOrMeta(d, names, website)) continue;
     const b = (d.by_model || []).find((x) => x.model_id === modelId);
     if (b?.responses >= 2 && (!best || b.responses > best.responses)) best = { domain: d.domain, responses: b.responses, answers: b.answers };
   }
@@ -369,7 +388,8 @@ export async function buildReport(gr, id, catKey) {
   const pts = [...trend].sort((a, b) => a.week_start.localeCompare(b.week_start));
   const last = pts.at(-1), prev = pts.at(-2);
   const gaps = sourceGaps(cit, ov.sources, 5, names, e.website);
-  const rivalPool = rivalRows(matrix.rows || [], e.id, names).length;
+  // 상위 행 가운데 경쟁자로 센 이름 수(같은 브랜드 행은 한 곳).
+  const rivalPool = new Set(rivalRows(matrix.rows || [], e.id, names).map((r) => norm(brandOf(r.name)))).size;
 
   // 지역 순위가 있을 때만 지역 이름을 읽는다(호출 1).
   const myRegions = (ov.regions || []).filter((r) => r.category_key === cat.key);

@@ -139,7 +139,7 @@ function unmeasured(r) {
     <p class="empty">업종 순위에는 아직 없습니다.${r.entity.mentions4w != null ? ` 최근 4주 AI 답에 이름이 나온 횟수는 ${n(r.entity.mentions4w)}번입니다.` : ''} 업종 순위에 들어야 AI별 성적과 놓친 질문을 진단할 수 있습니다.</p>
     ${r.leaders?.list.length ? `<section class="block">
       <h2>‘${esc(r.leaders.name)}’에서 AI 답에 오르는 곳 <small>${esc(week(r.leaders.week))} 순위, ${n(r.leaders.total)}곳 중</small></h2>
-      <p class="muted">이 업종 순위 상위 ${r.leaders.list.length}곳입니다. AI 답에 이름이 가장 많이 오른 곳들입니다. 눌러서 그곳의 진단서를 보면, 어떤 질문과 출처에서 이름이 나오는지 알 수 있습니다.</p>
+      <p class="muted">GenRank 업종 순위(AI별 가중 점수) 상위 ${r.leaders.list.length}곳입니다. 눌러서 그곳의 진단서를 보면, 어떤 질문과 출처에서 이름이 나오는지 알 수 있습니다.</p>
       <ol class="list">${r.leaders.list.map((x) => `<li><a data-nav href="${reportPath(x.id)}">${esc(x.name)}</a> <span class="num-s">${x.rank}위</span></li>`).join('')}</ol>
     </section>` : `<p class="muted">GenRank.com에 이 업체의 업종이 아직 잡혀 있지 않아, 견줄 상위 업체도 보여 드릴 수 없습니다. 같은 업종의 다른 업체 이름으로 찾아보면 그 업종의 순위를 볼 수 있습니다.</p>`}
     <p><a data-nav href="/">다른 업체 찾기</a></p>
@@ -166,7 +166,7 @@ function report(r) {
       ${r.partial.length ? `<p class="warn">이번에는 일부(${esc(r.partial.join(', '))})를 읽지 못해 비어 있습니다.</p>` : ''}
     </header>
 
-    ${todo(r.actions)}
+    ${todo(r.actions, r.categories?.length || 0)}
     ${surfaces(r)}
     ${missed(r.missed)}
     ${nearly(r.nearly)}
@@ -207,11 +207,11 @@ function regions(list) {
   </section>`;
 }
 
-function todo(actions) {
+function todo(actions, cats) {
   if (!actions.length) return '';
   return `<section class="block todo">
     <h2>할 일 ${actions.length}가지 <small>이 앱의 해석</small></h2>
-    <p class="muted">고른 업종 기준입니다. 위의 업종 칩을 누르면 다른 업종 기준으로 바뀝니다.</p>
+    ${cats > 1 ? '<p class="muted">고른 업종 기준입니다. 위의 업종 칩을 누르면 다른 업종 기준으로 바뀝니다.</p>' : ''}
     <ol>${actions
       .map((a) => `<li><p class="todo-title">${esc(a.title)}</p><p>${esc(a.why)}</p>${a.tip ? `<p class="tip">${esc(a.tip)}</p>` : ''}</li>`)
       .join('')}</ol>
@@ -224,6 +224,7 @@ function surfaces(r) {
     return `<section class="block"><h2>AI별 성적</h2><p class="muted">이 업종에서는 우리 이름의 AI별 측정이 없습니다.${r.categories?.length > 1 ? ' 위의 다른 업종을 눌러 보세요.' : ''}</p></section>`;
   return `<section class="block">
     <h2>AI별 성적 <small>${esc(w)}</small></h2>
+    <p class="muted">위 순위는 GenRank의 AI별 가중 점수이고, 이 표는 AI 답 안에 이름이 나온 횟수입니다. 기준이 달라 순위가 높아도 어떤 AI에서는 밀릴 수 있습니다.</p>
     <table class="grid">
       <thead><tr><th scope="col">AI</th><th scope="col">우리 이름</th><th scope="col">우리 말고 가장 많이 나온 곳 <small>이 업종 순위 상위 행 가운데 우리 지점·업체 아닌 이름을 뺀 ${n(r.rivalPool)}곳 중</small></th></tr></thead>
       <tbody>${r.surfaces
@@ -272,7 +273,7 @@ function questions(real) {
         return `<div class="q">
           <p class="q-text">“${esc(q.text)}”</p>
           <p class="q-meta">${esc(week(a.weekStart))} AI 답 ${n(a.answers)}개 중 우리 이름 <b class="${a.named ? 'up' : 'down'}">${n(a.named)}번</b>${a.noPick ? ` <span class="muted">(업체를 고르지 않은 답 ${n(a.noPick)}개 포함)</span>` : ''}${vol ? ` · ${esc(vol)}` : ''}</p>
-          ${a.rivals.length ? `<p class="q-rivals">대신 나온 이름(이 업종 순위 상위 50곳 안의 업체 이름만, 나온 답 개수): ${a.rivals.map((x) => `${esc(x.name)} <span class="num-s">${x.count}</span>`).join(', ')}</p>` : ''}
+          ${a.rivals.length ? `<p class="q-rivals">대신 나온 이름(이 업종 순위 상위 50곳 안의 업체·브랜드, 제품·지점 이름은 첫 낱말 브랜드로 묶음, 나온 답 개수): ${a.rivals.map((x) => `${esc(x.name)} <span class="num-s">${x.count}</span>`).join(', ')}</p>` : ''}
           ${quotes(a.perModel)}
         </div>`;
       })
@@ -305,8 +306,8 @@ function gaps(r) {
 function co(list) {
   if (!list.length) return '';
   return `<section class="block">
-    <h2>같은 답에 함께 나온 곳 <small>모든 업종 합산</small></h2>
-    <p class="muted">손님이 AI 답에서 우리와 나란히 보는 비교 대상입니다. 업종을 바꿔도 같은 목록입니다(GenRank가 업종을 나누지 않고 줍니다).</p>
+    <h2>같은 답에 함께 나온 이름 <small>모든 업종 합산</small></h2>
+    <p class="muted">AI 답에서 우리 이름과 같은 답에 함께 나온 이름입니다(쇼핑몰·플랫폼도 섞일 수 있습니다). 업종을 바꿔도 같은 목록입니다(GenRank가 업종을 나누지 않고 줍니다).</p>
     <ul class="list">${list
       .map((c) => `<li><a data-nav href="/d/${encodeURIComponent(c.id)}">${esc(c.name)}</a> <span class="num-s">답 ${n(c.answers)}개에서 함께</span></li>`)
       .join('')}</ul>
@@ -319,6 +320,8 @@ function errorBlock(err) {
   const code = err.code || err.message;
   if (code === 'RATE_LIMITED' || code === 'QUOTA_EXCEEDED' || code === 'UNAVAILABLE' || err.status === 429) {
     const sec = Number(err.retryAfter) || 60;
+    if (code === 'UNAVAILABLE' && sec > 120)
+      return `<p class="warn">GenRank가 잠시 응답하지 않습니다. 몇 분 뒤에 다시 열어 주세요.</p>`;
     if (code === 'QUOTA_EXCEEDED' || sec > 120)
       return `<p class="warn">오늘 조회할 수 있는 양을 다 썼습니다. 최근 6시간 안에 만들어진 진단서는 열립니다. 다른 업체는 내일 다시 와 주세요.</p>`;
     return `<p class="warn">잠깐 요청이 몰렸습니다. <span data-countdown="${sec}">${sec}</span>초 뒤에 저절로 다시 시도합니다.</p>`;

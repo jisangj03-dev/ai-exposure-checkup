@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildReport, quoteAround, plain, surfaceTip, pickCategory, readAnswers, sourceGaps, notBusiness, isBranch, rivalRows, ownOrMeta, actions, eul } from '../src/report.js';
+import { buildReport, quoteAround, plain, surfaceTip, pickCategory, readAnswers, sourceGaps, notBusiness, isBranch, rivalRows, brandOf, ownOrMeta, actions, eul } from '../src/report.js';
 import { mockFetch } from '../src/mock.js';
 
 test('진단서: 가짜 응답으로 한 장 만들기', async () => {
@@ -230,4 +230,19 @@ test('검색 AI 팁: 그 AI 답 한 개만 인용한 곳은 붙이지 않는다'
   assert.equal(surfaceTip('m', cit, ''), null);
   cit.domains[0].by_model[0].responses = 2;
   assert.match(surfaceTip('m', cit, ''), /146개 가운데 2개/);
+});
+
+test('대신 나온 이름: 같은 브랜드의 제품 두 개와 ○호점은 첫 낱말 브랜드로 한 번만 센다', () => {
+  const rows = [{ id: 'me', name: '스타벅스', pinned: true }, { id: 'p1', name: '바리스타룰스 플란넬드립 라떼' }, { id: 'p2', name: '바리스타룰스 에스프레소라떼' },
+    { id: 'g', name: '고정현헤어 청라 1호점' }, { id: 'k', name: '강남 새로치과' }, { id: 'c', name: '카페 노티드' }];
+  const res = { week_start: '2026-12-20', responses: [
+    { status: 'ok', model_id: 'a', response_text: '바리스타룰스 두 가지, 고정현헤어, 강남 새로치과, 카페 노티드', entities: [
+      { id: 'p1', name: '바리스타룰스 플란넬드립 라떼', rank: 1 }, { id: 'p2', name: '바리스타룰스 에스프레소라떼', rank: 2 },
+      { id: 'g', name: '고정현헤어 청라 1호점', rank: 3 }, { id: 'k', name: '강남 새로치과', rank: 4 }, { id: 'c', name: '카페 노티드', rank: 5 }] },
+  ] };
+  const a = readAnswers(res, 'me', [], ['스타벅스'], rows);
+  assert.deepEqual(a.rivals.map((r) => r.name), ['바리스타룰스', '고정현헤어', '강남 새로치과']);
+  assert.ok(a.rivals.every((r) => r.count === 1));
+  assert.equal(brandOf('카페 노티드'), '카페 노티드');
+  assert.equal(brandOf('맥심 모카골드'), '맥심');
 });
