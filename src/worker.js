@@ -1,0 +1,112 @@
+// AI 노출 진단서 서버. GenRank.com API v2를 서버에서만 부르고(키는 비밀 값), 한 업체의 진단서 한 장을 만든다.
+import { buildReport } from './report.js';
+import { mockFetch } from './mock.js';
+
+const API = 'https://www.genrank.com/api/v2';
+const REPORT_TTL = 6 * 3600; // 한국 지수는 주 1회 갱신이라 6시간 캐시면 충분하다
+const SEARCH_TTL = 24 * 3600;
+const QUOTA_FLOOR = 20; // 하루 남은 호출이 이보다 적으면 새 진단을 멈추고 캐시만 내준다
+
+export class ApiError extends Error {
+  constructor(status, code, extra = {}) {
+    super(code);
+    this.status = status;
+    this.code = code;
+    Object.assign(this, extra);
+  }
+}
+
+// GenRank 호출 하나. ctx.quota에 가장 낮게 본 하루 남은 호출 수를 모은다.
+export function makeClient(env, ctx) {
+  return async function gr(path, params = {}) {
+    if (env.MOCK) return mockFetch(path, params);
+    const u = new URL(API + path);
+    u.searchParams.set('language', 'ko');
+    for (const [k, v] of Object.entries(params)) if (v != null) u.searchParams.set(k, v);
+    const r = await fetch(u, {
+      headers: { Authorization: `Bearer ${env.GENRANK_API_KEY}` },
+      redirect: 'manual',
+    });
+    const q = r.headers.get('X-Quota-Remaining');
+    if (q != null) ctx.quota = Math.min(ctx.quota ?? Infinity, Number(q));
+    if (r.ok) return r.json();
+    const body = await r.json().catch(() => ({}));
+    if (r.status === 301) throw new ApiError(301, 'MOVED', { to: body.redirected_to });
+    throw new ApiError(r.status, body.code || 'UPSTREAM', {
+      retryAfter: Number(r.headers.get('Retry-After')) || undefined,
+    });
+  };
+}
+
+const json = (data, status = 200) =>
+  new Response(JSON.stringify(data), {
+    status,
+    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+  });
+
+function fail(e) {
+  if (!(e instanceof ApiError)) {
+    console.error(e);
+    return json({ code: 'INTERNAL' }, 500);
+  }
+  const status = [301, 404, 410, 429].includes(e.status) ? (e.status === 301 ? 200 : e.status) : 502;
+  return json({ code: e.code, retryAfter: e.retryAfter, to: e.to }, status);
+}
+
+async function search(env, q) {
+  q = (q || '').trim();
+  if (q.length < 2 || q.length > 100) return json({ code: 'BAD_QUERY' }, 400);
+  const key = 's:' + q.toLowerCase();
+  const hit = await env.CACHE.get(key, 'json');
+  if (hit) return json(hit);
+  const ctx = {};
+  const r = await makeClient(env, ctx)('/entities/search', { q, limit: 8 });
+  const out = {
+    items: (r.entities || r.results || []).map((e) => ({
+      id: e.id,
+      slug: e.slug,
+      name: e.name,
+      website: e.website || null,
+      categories: (e.categories || []).map((c) => c.name_ko),
+      mentions4w: e.score_summary?.mentions_4w ?? null,
+    })),
+  };
+  await env.CACHE.put(key, JSON.stringify(out), { expirationTtl: SEARCH_TTL });
+  await saveQuota(env, ctx);
+  return json(out);
+}
+
+async function saveQuota(env, ctx) {
+  if (ctx.quota != null && Number.isFinite(ctx.quota))
+    await env.CACHE.put('quota', String(ctx.quota), { expirationTtl: 3600 });
+}
+
+async function report(env, id) {
+  if (!/^[\w.-]{1,120}$/.test(id)) return json({ code: 'BAD_ID' }, 400);
+  const key = 'r:' + id;
+  const hit = await env.CACHE.get(key, 'json');
+  if (hit) return json(hit);
+  const left = await env.CACHE.get('quota');
+  if (left != null && Number(left) < QUOTA_FLOOR) return json({ code: 'QUOTA_LOW' }, 503);
+  const ctx = {};
+  const out = await buildReport(makeClient(env, ctx), id);
+  out.generatedAt = new Date().toISOString();
+  await env.CACHE.put(key, JSON.stringify(out), { expirationTtl: REPORT_TTL });
+  if (out.entity.id !== id) await env.CACHE.put('r:' + out.entity.id, JSON.stringify(out), { expirationTtl: REPORT_TTL });
+  await saveQuota(env, ctx);
+  return json(out);
+}
+
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url);
+    try {
+      if (url.pathname === '/api/search') return await search(env, url.searchParams.get('q'));
+      const m = url.pathname.match(/^\/api\/report\/([^/]+)$/);
+      if (m) return await report(env, decodeURIComponent(m[1]));
+      return json({ code: 'NOT_FOUND' }, 404);
+    } catch (e) {
+      return fail(e);
+    }
+  },
+};
