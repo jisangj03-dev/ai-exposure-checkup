@@ -150,6 +150,8 @@ function report(r) {
     ${gaps(r)}
     ${co(r.coMentions)}
 
+    <p class="source">출처: <a href="https://www.genrank.com/ko-kr/c/${encodeURIComponent(c.key)}" rel="noopener">GenRank.com ‘${esc(c.name)}’ 순위</a>, ${esc(week(r.measuredWeek))} 측정. 이 진단서는 AI 답에 이름이 나온 횟수를 셀 뿐, 업체의 품질을 평가하거나 추천하지 않습니다.</p>
+
     <footer class="doc-foot">
       <button type="button" class="ghost" onclick="print()">인쇄 · PDF로 저장</button>
       <button type="button" class="ghost" data-copy>링크 복사</button>
@@ -249,7 +251,7 @@ function co(list) {
 
 function errorBlock(err) {
   const code = err.code || err.message;
-  if (code === 'RATE_LIMITED' || code === 'QUOTA_EXCEEDED' || err.status === 429) {
+  if (code === 'RATE_LIMITED' || code === 'QUOTA_EXCEEDED' || code === 'UNAVAILABLE' || err.status === 429) {
     const sec = Number(err.retryAfter) || 60;
     if (code === 'QUOTA_EXCEEDED' || sec > 120)
       return `<p class="warn">오늘 조회할 수 있는 양을 다 썼습니다. 이미 누가 본 진단서는 그대로 열립니다. 새 업체는 내일 다시 와 주세요.</p>`;

@@ -49,7 +49,7 @@ function fail(e) {
     console.error(e);
     return json({ code: 'INTERNAL' }, 500);
   }
-  const status = [301, 404, 410, 429].includes(e.status) ? (e.status === 301 ? 200 : e.status) : 502;
+  const status = [301, 404, 410, 429, 503].includes(e.status) ? (e.status === 301 ? 200 : e.status) : 502;
   return json({ code: e.code, retryAfter: e.retryAfter, to: e.to }, status);
 }
 
