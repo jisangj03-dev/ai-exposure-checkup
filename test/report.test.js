@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildReport, quoteAround, surfaceTip } from '../src/report.js';
+import { buildReport, quoteAround, surfaceTip, pickCategory } from '../src/report.js';
 import { mockFetch } from '../src/mock.js';
 
 test('진단서: 가짜 응답으로 한 장 만들기', async () => {
@@ -64,4 +64,15 @@ test('실제 답 서식 정리', () => {
     '주요 플랫폼으로는 쿠팡, G마켓, 11번가, 옥션 등이 있습니다.[2] [5] ### 주요 오픈마켓 순위 및 특징[2] [5] | 순위 (20',
   ];
   for (const t of raw) assert.doesNotMatch(quoteAround(t, ''), /\*\*|\[강조 표시|\[\d+\]|#|\|/);
+});
+
+test('업종 고르기: 맨 위 업종은 아래 업종이 있으면 건너뛴다', () => {
+  const cats = [
+    { key: 'products', level: 1, mentions_4w: 111 },
+    { key: 'products-beauty', level: 2, mentions_4w: 96 },
+    { key: 'products-beauty-makeup', level: 3, mentions_4w: 22 },
+  ];
+  assert.equal(pickCategory(cats).key, 'products-beauty');
+  assert.equal(pickCategory(cats, 'products').key, 'products');
+  assert.equal(pickCategory([{ key: 'software', level: 1, mentions_4w: 1 }]).key, 'software');
 });

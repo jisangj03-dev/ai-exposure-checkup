@@ -9,9 +9,11 @@ const TYPE_KO = {
 };
 
 // 고른 업종이 있으면 그것, 없으면 최근 4주 이름이 가장 많이 나온 업종(같으면 질문 수, 그다음 좁은 업종).
+// 맨 위 업종(level 1: 제품·조직 등)은 AI별 성적·추이가 비어 오므로, 아래 업종이 있으면 그중에서 고른다.
 export function pickCategory(cats, key) {
+  const pool = cats.some((c) => c.level > 1) ? cats.filter((c) => c.level > 1) : cats;
   return cats.find((c) => c.key === key) ||
-    [...cats].sort((a, b) => (b.mentions_4w ?? 0) - (a.mentions_4w ?? 0) || (b.questions ?? 0) - (a.questions ?? 0) || b.level - a.level)[0];
+    [...pool].sort((a, b) => (b.mentions_4w ?? 0) - (a.mentions_4w ?? 0) || (b.questions ?? 0) - (a.questions ?? 0) || b.level - a.level)[0];
 }
 
 // 매트릭스에서 표면(AI)마다 우리 칸과 그 표면에서 가장 많이 나온 경쟁자를 뽑는다.
