@@ -39,7 +39,7 @@ function showHome() {
   app.innerHTML = `
     <section class="intro">
       <h1>손님이 AI에게 물을 때,<br>우리 가게 이름이 나오나요?</h1>
-      <p class="lede">ChatGPT, 네이버 AI 브리핑, Claude, Gemini, 구글 AI 개요, 네이버 AI탭. 이 여섯 AI가 이번 주 우리 업종 질문에 누구를 답했는지 한 장으로 보여 드립니다.</p>
+      <p class="lede">GPT·Claude·Gemini 대화형 AI와 네이버 AI 브리핑·AI탭, 구글 AI 개요. 이 여섯 AI가 이번 주 우리 업종 질문에 누구를 답했는지 한 장으로 보여 드립니다.</p>
       <form class="search" role="search">
         <label for="q" class="sr">업체 이름이나 홈페이지 주소</label>
         <input id="q" name="q" type="search" placeholder="업체 이름 또는 홈페이지 주소" autocomplete="off" minlength="2" maxlength="100" required>

@@ -60,6 +60,7 @@ a:hover { color: var(--red); }
 .rank { margin: 0; display: flex; align-items: baseline; gap: 0.35rem; flex-wrap: wrap; }
 .rank .num { font-size: 3rem; font-weight: 800; line-height: 1; letter-spacing: -0.04em; }
 .of { color: var(--ink-2); font-size: 0.875rem; margin-left: 0.2rem; }
+td .of { white-space: nowrap; }
 .cat { font-weight: 600; margin-left: 0.5rem; }
 .rank-note { margin: 0.5rem 0 0; font-size: 0.9375rem; }
 .up { color: var(--green); }
