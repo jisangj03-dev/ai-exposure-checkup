@@ -11,14 +11,14 @@ const TYPE_KO = {
 // 맨 위 업종(level 1: 제품·조직 등)은 AI별 성적·추이가 비어 오므로, 아래 업종이 있으면 그것만 쓴다.
 export const usableCats = (cats) => (cats.some((c) => c.level > 1) ? cats.filter((c) => c.level > 1) : cats);
 
-// 고른 업종이 있으면 그것. 없으면 최근 4주 이름이 가장 많이 나온 업종의 절반 이상 나온 업종 가운데 가장 좁은 것
+// 고른 업종이 있으면 그것. 없으면 최근 4주 이름이 가장 많이 나온 업종의 3분의 1 이상 나온 업종 가운데 가장 좁은 것
 // (스타벅스: 식품보다 커피), 같은 깊이면 이름이 많이 나온 순, 그다음 질문 수.
 export function pickCategory(cats, key) {
   const pool = usableCats(cats);
   const top = Math.max(...pool.map((c) => c.mentions_4w ?? 0));
   return cats.find((c) => c.key === key) ||
     pool
-      .filter((c) => (c.mentions_4w ?? 0) * 2 >= top)
+      .filter((c) => (c.mentions_4w ?? 0) * 3 >= top) // 가장 많은 곳의 3분의 1 이상(리안헤어: 미용실 32 · 뷰티 및 미용 서비스 68)
       .sort((a, b) => b.level - a.level || (b.mentions_4w ?? 0) - (a.mentions_4w ?? 0) || (b.questions ?? 0) - (a.questions ?? 0))[0];
 }
 

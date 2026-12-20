@@ -123,3 +123,12 @@ test('답 세기: 우리 이름으로 시작하는 제품·지점은 대신 나�
   assert.equal(a.named, 1);
   assert.deepEqual(a.rivals, [{ name: '바리스타룰스', count: 1 }]);
 });
+
+test('업종 고르기: 미용실이 넓은 업종의 3분의 1을 넘으면 미용실', () => {
+  const cats = [
+    { key: 'beauty', level: 2, mentions_4w: 68 },
+    { key: 'hair', level: 3, mentions_4w: 32 },
+    { key: 'barber', level: 3, mentions_4w: 1 },
+  ];
+  assert.equal(pickCategory(cats).key, 'hair');
+});
