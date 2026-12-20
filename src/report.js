@@ -146,7 +146,7 @@ export function quoteAround(text, name) {
 // 한 질문의 이번 주 원래 답변들에서 우리 이름이 나왔는지, 누가 나왔는지 센다.
 // 우리 이름: 답 글 안에 이름·별칭이 적혔거나, GenRank가 그 답에서 우리 개체를 뽑은 것(글에 그대로 없으면 inText:false).
 // 대신 나온 이름: GenRank가 답에서 뽑은 개체 가운데 이 업종 순위 행(rows)에 든 이름만, 지점·제품은 브랜드(더 짧은 순위 행 또는 첫 낱말)로 묶는다.
-// 센 값은 그 브랜드·개체 이름이 글에 적힌 답 수(GenRank가 그 답에서 뽑지 않았어도 글에 있으면 센다).
+// 센 값은 그 브랜드·개체 이름이 글에 적혔거나 GenRank가 그 답에서 그 개체를 뽑은 답 수(뽑지 않았어도 글에 있으면 센다).
 // rows가 없으면(시험) 개체마다 따로 센다.
 export function readAnswers(result, entityId, models, names = [], rows = null) {
   const nameOf = new Map((models || []).map((m) => [m.model_id, aiKo(m.name)]));
@@ -294,7 +294,7 @@ export function actions({ missed, gaps, surfaces, citations, citedWeek, rivalPoo
     out.push({
       kind: 'question',
       title: `“${m.text}”에 답하는 글을 만드세요`,
-      why: `${weekKo(a.weekStart)} 측정에서 이 질문에 AI 답 ${a.answers}개가 나왔고${a.noPick ? `(그중 ${a.noPick}개는 업체를 고르지 않은 답)` : ''}, 답 글 어디에도 당신 이름은 없었습니다. 대신 나온 이름과 답 글에 그 이름이 적힌 답 수(이 업종 순위 상위 50곳 가운데, 제품·지점은 브랜드 이름으로): ${who}.`,
+      why: `${weekKo(a.weekStart)} 측정에서 이 질문에 AI 답 ${a.answers}개가 나왔고${a.noPick ? `(그중 ${a.noPick}개는 업체를 고르지 않은 답)` : ''}, 답 글 어디에도 당신 이름은 없었습니다. 대신 나온 이름과 그 이름이 답 글에 적혔거나 GenRank가 그 답에서 뽑은 답 수(이 업종 순위 상위 50곳 가운데, 제품·지점은 브랜드 이름으로): ${who}.`,
     });
   }
   const g = gaps[0];

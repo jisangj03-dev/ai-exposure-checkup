@@ -174,7 +174,7 @@ function report(r) {
     ${regions(r.regions)}
     ${co(r.coMentions)}
 
-    <p class="source">출처: <a href="https://www.genrank.com/ko-kr/c/${encodeURIComponent(c.key)}" rel="noopener">GenRank.com ‘${esc(c.name)}’ 순위</a>${r.measuredWeek ? `, ${esc(week(r.measuredWeek))} 측정` : ''}. 순위·AI별 횟수·인용 수는 GenRank.com 측정값입니다(AI별 성적은 ${r.window ? esc(week(r.window.from_week)) + '부터 ' : ''}4주 합계, 놓친 질문·빈 출처는 한 주). 놓친 질문의 ‘답 몇 개 중 몇 번’과 ‘대신 나온 이름’, AI별 표에서 고른 ‘가장 많이 나온 곳’은 이 앱이 업체 아닌 이름과 우리 지점을 빼고 센 것입니다. AI 답에 이름이 나온 횟수를 셀 뿐, 업체의 품질을 평가하거나 추천하지 않습니다.</p>
+    <p class="source">출처: <a href="https://www.genrank.com/ko-kr/c/${encodeURIComponent(c.key)}" rel="noopener">GenRank.com ‘${esc(c.name)}’ 순위</a>${r.measuredWeek ? `, ${esc(week(r.measuredWeek))} 측정` : ''}. 순위·AI별 횟수·인용 수는 GenRank.com 측정값입니다(AI별 성적은 ${r.window ? esc(week(r.window.from_week)) + '부터 ' : ''}4주 합계, 놓친 질문·빈 출처는 한 주). 놓친 질문의 ‘답 몇 개 중 몇 번’과 ‘대신 나온 이름’, AI별 표에서 고른 ‘가장 많이 나온 곳’은 이 앱이 센 것입니다(대신 나온 이름·가장 많이 나온 곳은 업체 아닌 이름과 우리 지점을 빼고, 우리 이름 횟수에는 우리 지점을 넣음). AI 답에 이름이 나온 횟수를 셀 뿐, 업체의 품질을 평가하거나 추천하지 않습니다.</p>
 
     <footer class="doc-foot">
       <button type="button" class="ghost" onclick="print()">인쇄 · PDF로 저장</button>
@@ -274,7 +274,7 @@ function questions(real) {
         return `<div class="q">
           <p class="q-text">“${esc(q.text)}”</p>
           <p class="q-meta">${esc(week(a.weekStart))} AI 답 ${n(a.answers)}개 중 우리 이름 <b class="${a.named ? 'up' : 'down'}">${n(a.named)}번</b>${a.noPick ? ` <span class="muted">(우리 이름 없는 답 중 ${n(a.noPick)}개는 업체를 고르지 않은 답)</span>` : ''}${vol ? ` · ${esc(vol)}` : ''}</p>
-          ${a.rivals.length ? `<p class="q-rivals">대신 나온 이름(이 업종 순위 상위 50곳 안의 업체·브랜드, 제품·지점 이름은 첫 낱말 브랜드로 묶음, 답 글에 그 이름이 적힌 답 개수): ${a.rivals.map((x) => `${esc(x.name)} <span class="num-s">${x.count}</span>`).join(', ')}</p>` : ''}
+          ${a.rivals.length ? `<p class="q-rivals">대신 나온 이름(이 업종 순위 상위 50곳 안의 업체·브랜드, 제품·지점 이름은 첫 낱말 브랜드로 묶음, 그 이름이 답 글에 적혔거나 GenRank가 그 답에서 뽑은 답 개수): ${a.rivals.map((x) => `${esc(x.name)} <span class="num-s">${x.count}</span>`).join(', ')}</p>` : ''}
           ${quotes(a.perModel)}
         </div>`;
       })

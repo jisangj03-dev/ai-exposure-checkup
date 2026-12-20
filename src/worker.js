@@ -5,7 +5,7 @@ import { mockFetch } from './mock.js';
 const API = 'https://www.genrank.com/api/v2';
 const REPORT_TTL = 6 * 3600; // 한국 지수는 주 1회 갱신이라 6시간 캐시면 충분하다
 const SEARCH_TTL = 24 * 3600;
-const KEY = 'v11:'; // 캐시 판: 진단서 모양이 바뀌면 올려 옛 캐시를 버린다
+const KEY = 'v12:'; // 캐시 판: 진단서 모양이 바뀌면 올려 옛 캐시를 버린다
 const QUOTA_FLOOR = 20; // 마지막으로 본 하루 남은 호출이 이보다 적으면 1시간 동안 새 검색·진단을 멈추고 캐시만 내준다
 
 export class ApiError extends Error {
