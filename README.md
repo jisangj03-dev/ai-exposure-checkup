@@ -39,7 +39,7 @@
 | 지역 질문 순위 | overview의 regions + `GET /regions` (지역 이름, 지역 순위가 있을 때만) |
 | 같은 답에 함께 나온 곳 | overview의 co_mentions |
 | 순위 밖 업체의 업종 상위 업체 | `GET /categories/{key}/rankings?limit=5` |
-| 업체 찾기 | `GET /entities/search` (이름이 정확히 같은 곳, 최근 4주 이름이 나온 곳 순으로 다시 정렬) |
+| 업체 찾기 | `GET /entities/search` (이름이 정확히 같은 곳, 이름에 검색어가 든 곳, 최근 4주 이름이 나온 곳 순으로 다시 정렬) |
 
 ### 호출 한도를 지키는 방법
 

@@ -5,7 +5,7 @@ import { mockFetch } from './mock.js';
 const API = 'https://www.genrank.com/api/v2';
 const REPORT_TTL = 6 * 3600; // 한국 지수는 주 1회 갱신이라 6시간 캐시면 충분하다
 const SEARCH_TTL = 24 * 3600;
-const KEY = 'v3:'; // 캐시 판: 진단서 모양이 바뀌면 올려 옛 캐시를 버린다
+const KEY = 'v4:'; // 캐시 판: 진단서 모양이 바뀌면 올려 옛 캐시를 버린다
 const QUOTA_FLOOR = 20; // 마지막으로 본 하루 남은 호출이 이보다 적으면 1시간 동안 새 검색·진단을 멈추고 캐시만 내준다
 
 export class ApiError extends Error {
@@ -64,7 +64,9 @@ async function search(env, q) {
   const ctx = {};
   const r = await makeClient(env, ctx)('/entities/search', { q, limit: 8 }).finally(() => saveQuota(env, ctx));
   const want = q.toLowerCase().replace(/\s+/g, '');
-  const exact = (it) => it.name.toLowerCase().replace(/\s+/g, '') === want;
+  const flat = (it) => it.name.toLowerCase().replace(/\s+/g, '');
+  const exact = (it) => flat(it) === want;
+  const has = (it) => flat(it).includes(want); // 이름에 검색어가 든 곳을, 이름만 비슷한 곳보다 위로
   const out = {
     items: (r.entities || r.results || []).map((e) => ({
       id: e.id,
@@ -75,9 +77,9 @@ async function search(env, q) {
       mentions4w: e.score_summary?.mentions_4w ?? null,
       trials4w: e.score_summary?.trials_4w ?? null,
     }))
-      // 이름이 검색어와 똑같은 곳 먼저, 그다음 최근 4주 AI 답에 이름이 나온 곳(진단할 숫자가 있는 곳). 같은 무리 안에서는 GenRank가 준 순서를 지킨다.
+      // 이름이 검색어와 똑같은 곳 먼저, 그다음 이름에 검색어가 든 곳, 그다음 최근 4주 AI 답에 이름이 나온 곳(진단할 숫자가 있는 곳). 같은 무리 안에서는 GenRank가 준 순서를 지킨다.
       .map((it, i) => ({ it, i }))
-      .sort((a, b) => exact(b.it) - exact(a.it) || ((b.it.mentions4w ?? 0) > 0) - ((a.it.mentions4w ?? 0) > 0) || a.i - b.i)
+      .sort((a, b) => exact(b.it) - exact(a.it) || has(b.it) - has(a.it) || ((b.it.mentions4w ?? 0) > 0) - ((a.it.mentions4w ?? 0) > 0) || a.i - b.i)
       .map(({ it }) => it),
   };
   await env.CACHE.put(key, JSON.stringify(out), { expirationTtl: SEARCH_TTL });
