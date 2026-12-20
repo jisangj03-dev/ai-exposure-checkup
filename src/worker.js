@@ -5,7 +5,7 @@ import { mockFetch } from './mock.js';
 const API = 'https://www.genrank.com/api/v2';
 const REPORT_TTL = 6 * 3600; // 한국 지수는 주 1회 갱신이라 6시간 캐시면 충분하다
 const SEARCH_TTL = 24 * 3600;
-const KEY = 'v10:'; // 캐시 판: 진단서 모양이 바뀌면 올려 옛 캐시를 버린다
+const KEY = 'v11:'; // 캐시 판: 진단서 모양이 바뀌면 올려 옛 캐시를 버린다
 const QUOTA_FLOOR = 20; // 마지막으로 본 하루 남은 호출이 이보다 적으면 1시간 동안 새 검색·진단을 멈추고 캐시만 내준다
 
 export class ApiError extends Error {
@@ -32,7 +32,8 @@ export function makeClient(env, ctx) {
     if (q != null) ctx.quota = Math.min(ctx.quota ?? Infinity, Number(q));
     if (r.ok) return r.json();
     const body = await r.json().catch(() => ({}));
-    if (r.status === 301) throw new ApiError(301, 'MOVED', { to: body.redirected_to });
+    // redirected_to가 id 글자이든 {id} 객체이든 화면에는 {id}로 넘긴다.
+    if (r.status === 301) throw new ApiError(301, 'MOVED', { to: typeof body.redirected_to === 'string' ? { id: body.redirected_to } : body.redirected_to });
     throw new ApiError(r.status, body.code || 'UPSTREAM', {
       retryAfter: Number(r.headers.get('Retry-After')) || undefined,
     });
@@ -82,8 +83,11 @@ async function search(env, q) {
       trials4w: e.score_summary?.trials_4w ?? null,
     }))
       // 홈페이지가 넣은 주소와 같은 곳, 이름이 검색어와 똑같은 곳 먼저, 그다음 이름에 검색어가 든 곳, 그다음 최근 4주 AI 답에 이름이 나온 곳(진단할 숫자가 있는 곳). 같은 무리 안에서는 GenRank가 준 순서를 지킨다.
+      // 주소로 찾을 때는 주소 앞부분이 이름에 든 곳이 지점·제품 행으로 많아서, 그 무리 대신 최근 4주 AI 답에 이름이 많이 나온 순으로 둔다.
       .map((it, i) => ({ it, i }))
-      .sort((a, b) => site(b.it) - site(a.it) || exact(b.it) - exact(a.it) || has(b.it) - has(a.it) || ((b.it.mentions4w ?? 0) > 0) - ((a.it.mentions4w ?? 0) > 0) || a.i - b.i)
+      .sort((a, b) => site(b.it) - site(a.it) || exact(b.it) - exact(a.it)
+        || (host ? (b.it.mentions4w ?? 0) - (a.it.mentions4w ?? 0) : has(b.it) - has(a.it) || ((b.it.mentions4w ?? 0) > 0) - ((a.it.mentions4w ?? 0) > 0))
+        || a.i - b.i)
       .map(({ it }) => it),
   };
   // 홈페이지가 그 주소인 곳이 없으면 주소 앞부분 이름으로만 찾은 결과임을 화면에 알린다(GenRank에 홈페이지가 비어 있는 업체가 많다).

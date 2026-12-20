@@ -157,7 +157,7 @@ function report(r) {
     : '';
   return `<article class="paper">
     <header class="doc-head">
-      <p class="doc-kind">AI 노출 진단서 · ${esc(week(r.measuredWeek))} 측정</p>
+      <p class="doc-kind">AI 노출 진단서 · ${r.measuredWeek ? `${esc(week(r.measuredWeek))} 측정` : '측정 주 정보 없음'}</p>
       <h1>${esc(r.entity.name)}</h1>
       <p class="rank"><span class="of">${n(c.total)}곳 중</span> <span class="num">${c.rank}</span><span class="of">위</span> <span class="cat">${esc(c.name)}</span></p>
       <p class="rank-note">${move}</p>
@@ -174,7 +174,7 @@ function report(r) {
     ${regions(r.regions)}
     ${co(r.coMentions)}
 
-    <p class="source">출처: <a href="https://www.genrank.com/ko-kr/c/${encodeURIComponent(c.key)}" rel="noopener">GenRank.com ‘${esc(c.name)}’ 순위</a>, ${esc(week(r.measuredWeek))} 측정. 순위·AI별 횟수·인용 수는 GenRank.com 측정값입니다(AI별 성적은 ${r.window ? esc(week(r.window.from_week)) + '부터 ' : ''}4주 합계, 놓친 질문·빈 출처는 한 주). 놓친 질문의 ‘답 몇 개 중 몇 번’과 ‘대신 나온 이름’, AI별 표에서 고른 ‘가장 많이 나온 곳’은 이 앱이 업체 아닌 이름과 우리 지점을 빼고 센 것입니다. AI 답에 이름이 나온 횟수를 셀 뿐, 업체의 품질을 평가하거나 추천하지 않습니다.</p>
+    <p class="source">출처: <a href="https://www.genrank.com/ko-kr/c/${encodeURIComponent(c.key)}" rel="noopener">GenRank.com ‘${esc(c.name)}’ 순위</a>${r.measuredWeek ? `, ${esc(week(r.measuredWeek))} 측정` : ''}. 순위·AI별 횟수·인용 수는 GenRank.com 측정값입니다(AI별 성적은 ${r.window ? esc(week(r.window.from_week)) + '부터 ' : ''}4주 합계, 놓친 질문·빈 출처는 한 주). 놓친 질문의 ‘답 몇 개 중 몇 번’과 ‘대신 나온 이름’, AI별 표에서 고른 ‘가장 많이 나온 곳’은 이 앱이 업체 아닌 이름과 우리 지점을 빼고 센 것입니다. AI 답에 이름이 나온 횟수를 셀 뿐, 업체의 품질을 평가하거나 추천하지 않습니다.</p>
 
     <footer class="doc-foot">
       <button type="button" class="ghost" onclick="print()">인쇄 · PDF로 저장</button>
@@ -185,6 +185,7 @@ function report(r) {
 }
 
 function trendLine(trend) {
+  if (trend?.length === 1) return `<p class="trend">순위 <b>${trend[0].rank}위</b> (${esc(week(trend[0].week))}) <span class="muted">— 추이는 2주 이상 쌓이면 보입니다.</span></p>`;
   if (!trend || trend.length < 2) return '<p class="trend muted">이 업종은 주간 순위 추이가 아직 없습니다.</p>';
   return `<p class="trend">순위 추이 ${trend.map((p) => `<span>${esc(week(p.week))} <b>${p.rank}위</b></span>`).join(' → ')}</p>`;
 }
@@ -224,9 +225,9 @@ function surfaces(r) {
     return `<section class="block"><h2>AI별 성적</h2><p class="muted">이 업종에서는 우리 이름의 AI별 측정이 없습니다.${r.categories?.length > 1 ? ' 위의 다른 업종을 눌러 보세요.' : ''}</p></section>`;
   return `<section class="block">
     <h2>AI별 성적 <small>${esc(w)}</small></h2>
-    <p class="muted">위 순위는 GenRank의 AI별 가중 점수이고, 이 표는 AI 답 안에 이름이 나온 횟수입니다. 기준이 달라 순위가 높아도 어떤 AI에서는 밀릴 수 있습니다.</p>
+    <p class="muted">위 순위는 GenRank의 AI별 가중 점수이고, 이 표는 AI 답 안에 이름이 나온 횟수입니다. 기준이 달라 순위가 높아도 어떤 AI에서는 밀릴 수 있습니다.${r.category.key.startsWith('products-') ? ' 이 업종 순위에는 제품 브랜드가 들어 있어, 판매처라면 제품 브랜드와 나란히 비교됩니다.' : ''}</p>
     <table class="grid">
-      <thead><tr><th scope="col">AI</th><th scope="col">우리 이름</th><th scope="col">우리 말고 가장 많이 나온 곳 <small>이 업종 순위 상위 행 가운데 우리 지점·업체 아닌 이름을 뺀 ${n(r.rivalPool)}곳 중</small></th></tr></thead>
+      <thead><tr><th scope="col">AI</th><th scope="col">우리 이름</th><th scope="col">우리 말고 가장 많이 나온 곳 <small>이 업종 순위 상위 행 가운데 우리 지점·업체가 아닌 브랜드 ${n(r.rivalPool)}곳 중, 한 행의 횟수(제품·지점 행은 브랜드 이름으로 표시, 같은 브랜드 행끼리 더하지 않음)</small></th></tr></thead>
       <tbody>${r.surfaces
         .map((s) => {
           if (!s.measured) return `<tr><th scope="row">${esc(s.name)}</th><td colspan="2" class="muted">측정 안 됨</td></tr>`;
@@ -272,8 +273,8 @@ function questions(real) {
           ? `검색 신호(GenRank.com이 이 질문의 검색 수요로 모은 값) 네이버 PC ${nn(s.naverPc)} · 모바일 ${nn(s.naverMobile)} · 구글 ${nn(s.google)}` : '';
         return `<div class="q">
           <p class="q-text">“${esc(q.text)}”</p>
-          <p class="q-meta">${esc(week(a.weekStart))} AI 답 ${n(a.answers)}개 중 우리 이름 <b class="${a.named ? 'up' : 'down'}">${n(a.named)}번</b>${a.noPick ? ` <span class="muted">(업체를 고르지 않은 답 ${n(a.noPick)}개 포함)</span>` : ''}${vol ? ` · ${esc(vol)}` : ''}</p>
-          ${a.rivals.length ? `<p class="q-rivals">대신 나온 이름(이 업종 순위 상위 50곳 안의 업체·브랜드, 제품·지점 이름은 첫 낱말 브랜드로 묶음, 나온 답 개수): ${a.rivals.map((x) => `${esc(x.name)} <span class="num-s">${x.count}</span>`).join(', ')}</p>` : ''}
+          <p class="q-meta">${esc(week(a.weekStart))} AI 답 ${n(a.answers)}개 중 우리 이름 <b class="${a.named ? 'up' : 'down'}">${n(a.named)}번</b>${a.noPick ? ` <span class="muted">(그중 ${n(a.noPick)}개는 업체를 고르지 않은 답)</span>` : ''}${vol ? ` · ${esc(vol)}` : ''}</p>
+          ${a.rivals.length ? `<p class="q-rivals">대신 나온 이름(이 업종 순위 상위 50곳 안의 업체·브랜드, 제품·지점 이름은 첫 낱말 브랜드로 묶음, 답 글에 그 이름이 적힌 답 개수): ${a.rivals.map((x) => `${esc(x.name)} <span class="num-s">${x.count}</span>`).join(', ')}</p>` : ''}
           ${quotes(a.perModel)}
         </div>`;
       })
@@ -320,14 +321,16 @@ function errorBlock(err) {
   const code = err.code || err.message;
   if (code === 'RATE_LIMITED' || code === 'QUOTA_EXCEEDED' || code === 'UNAVAILABLE' || err.status === 429) {
     const sec = Number(err.retryAfter) || 60;
-    if (code === 'UNAVAILABLE' && sec > 120)
-      return `<p class="warn">GenRank가 잠시 응답하지 않습니다. 몇 분 뒤에 다시 열어 주세요.</p>`;
+    if (code === 'UNAVAILABLE')
+      return sec > 120
+        ? `<p class="warn">GenRank가 잠시 응답하지 않습니다. 몇 분 뒤에 다시 열어 주세요.</p>`
+        : `<p class="warn">GenRank가 잠시 응답하지 않습니다. <span data-countdown="${sec}">${sec}</span>초 뒤에 저절로 다시 시도합니다.</p>`;
     if (code === 'QUOTA_EXCEEDED' || sec > 120)
       return `<p class="warn">오늘 조회할 수 있는 양을 다 썼습니다. 최근 6시간 안에 만들어진 진단서는 열립니다. 다른 업체는 내일 다시 와 주세요.</p>`;
     return `<p class="warn">잠깐 요청이 몰렸습니다. <span data-countdown="${sec}">${sec}</span>초 뒤에 저절로 다시 시도합니다.</p>`;
   }
   if (code === 'QUOTA_LOW')
-    return `<p class="warn">오늘 남은 조회 양이 적어 새 진단서는 잠시 멈췄습니다. 이미 만들어진 진단서는 열립니다.</p>`;
+    return `<p class="warn">새 조회는 잠시 멈췄습니다. 이미 만들어진 진단서와 검색 결과는 열립니다.</p>`;
   if (code === 'GONE' || err.status === 410) return `<p class="empty">이 업체는 측정 목록에서 빠졌습니다. <a data-nav href="/">다른 업체 찾기</a></p>`;
   if (code === 'BAD_ID' || code === 'BAD_QUERY' || err.status === 400) return `<p class="empty">주소가 잘못됐습니다. <a data-nav href="/">이름으로 찾기</a></p>`;
   if (err.status === 404 || code === 'NOT_FOUND') return `<p class="empty">이 주소의 업체를 찾지 못했습니다. <a data-nav href="/">이름으로 찾기</a></p>`;

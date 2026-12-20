@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildReport, quoteAround, plain, surfaceTip, pickCategory, readAnswers, sourceGaps, notBusiness, isBranch, rivalRows, brandOf, ownOrMeta, actions, eul } from '../src/report.js';
+import { buildReport, quoteAround, plain, surfaceTip, pickCategory, readAnswers, sourceGaps, notBusiness, isBranch, rivalRows, brandOf, ownOrMeta, actions, eul, topicFit } from '../src/report.js';
 import { mockFetch } from '../src/mock.js';
 
 test('진단서: 가짜 응답으로 한 장 만들기', async () => {
@@ -28,7 +28,8 @@ test('진단서: 가짜 응답으로 한 장 만들기', async () => {
   assert.deepEqual(r.actions.map((a) => a.kind), ['question', 'source', 'surface']);
   // 네이버 표면 팁은 그 표면이 가장 많이 인용한 곳(blog.naver.com)을 숫자와 함께 말한다
   assert.match(r.actions[2].title, /네이버 AI 브리핑/);
-  assert.match(r.actions[2].tip, /20개 가운데 9개가 blog\.naver\.com/);
+  // blog.naver.com은 이미 우리 이름이 나온 답의 출처라 팁에서 빠지고, modoodoc은 할 일 2와 겹쳐 빠진다.
+  assert.match(r.actions[2].tip, /20개 가운데 2개가 namu\.example/);
   // 지역 순위: 이름은 /regions에서, 가장 좋은 순위와 질문 수
   assert.deepEqual(r.regions, [{ id: 'rg-1', name: '예시구', questions: 2, best: 2 }]);
 });
@@ -198,14 +199,14 @@ test('빈 출처: 홈페이지가 없어도 영문 별칭 도메인, 쇼핑 연�
   assert.ok(ownOrMeta({ domain: 'product.shopping.naver.com', urls: [] }, names, null));
   assert.ok(ownOrMeta({ domain: 'play.google.com', urls: [] }, names, null));
   assert.ok(!ownOrMeta({ domain: 'hwahae.co.kr', urls: [] }, names, null));
-  const gaps = sourceGaps({ domains: [{ domain: 'thin.example', responses: 2 }, { domain: 'hwahae.co.kr', responses: 7 }] }, [], 5, names, null);
+  const gaps = sourceGaps({ domains: [{ domain: 'thin.example', responses: 2 }, { domain: 'hwahae.co.kr', responses: 7, urls: [{ url: 'https://hwahae.co.kr/a', title: '수분크림 순위' }] }] }, [], 5, names, null);
   assert.deepEqual(gaps.map((g) => g.domain), ['hwahae.co.kr']);
 });
 
 test('할 일: 대신 나온 업체가 없는 질문은 올리지 않고, 출처 팁은 할 일 2와 같은 곳을 피한다', () => {
   const missed = [{ text: '드라이기 추천', answers: { answers: 4, named: 0, noPick: 0, rivals: [], weekStart: '2026-12-20' } }];
   const citations = { domains: [
-    { domain: 'a.example', responses: 9, by_model: [{ model_id: 'm', responses: 5, answers: 10 }] },
+    { domain: 'a.example', responses: 9, urls: [{ url: 'https://a.example/1', title: '드라이기 비교' }], by_model: [{ model_id: 'm', responses: 5, answers: 10 }] },
     { domain: 'b.example', responses: 4, by_model: [{ model_id: 'm', responses: 3, answers: 10 }] }] };
   const gaps = sourceGaps(citations, [], 5);
   const surfaces = [{ modelId: 'm', name: '네이버 AI 탭', measured: true, scored: true, trials: 20, mentions: 0, rival: { name: '가', mentions: 5 } }];
@@ -260,4 +261,48 @@ test('브랜드·출처: 영문 여러 낱말 브랜드는 자르지 않고, 경
   ] };
   const g = sourceGaps(cit, [], 5, ['올리브영'], null, ['Aestura', '라운드랩']);
   assert.deepEqual(g.map((x) => x.domain), ['map.naver.com', 'unpa.me']);
+});
+
+test('대신 나온 이름: 개체로 뽑힌 답이 하나여도, 답 글에 그 이름이 적힌 답을 모두 센다', () => {
+  const rows = [{ id: 'me', name: '리안헤어' }, { id: 'j', name: '준오헤어' }];
+  const res = { week_start: '2026-12-20', responses: [
+    { status: 'ok', model_id: 'a', response_text: '준오헤어가 좋습니다', entities: [{ id: 'j', name: '준오헤어', rank: 1 }] },
+    { status: 'ok', model_id: 'b', response_text: '준오헤어나 동네 미용실', entities: [] },
+  ] };
+  assert.deepEqual(readAnswers(res, 'me', [], ['리안헤어'], rows).rivals, [{ name: '준오헤어', count: 2 }]);
+});
+
+test('주제 맞추기: 질문 낱말과 겹치고 남의 지역이 아닌 글만, 고양이는 고양시가 아니다', () => {
+  const fits = topicFit(['강남 미용실 추천', '펌 잘하는 곳'], ['창원시', '고양시', '강남구'], ['강남구']);
+  assert.ok(fits('강남 미용실 베스트 10'));
+  assert.ok(!fits('창원 미용실 순위'));
+  assert.ok(fits('고양이 미용실 후기'));
+  assert.ok(!fits('구강세정기 비교'));
+  assert.ok(!fits(null));
+});
+
+test('출처 할 일: 커뮤니티는 답하라는 문구, 쇼핑 연결·제목 없는 곳·주제 밖 글은 뺀다', () => {
+  assert.ok(ownOrMeta({ domain: 'kr.poizon.com', urls: [] }, [], null));
+  const cit = { domains: [
+    { domain: 'notitle.example', type: 'other', responses: 9, urls: [{ url: 'https://notitle.example/' }] },
+    { domain: 'off.example', type: 'other', responses: 8, urls: [{ url: 'https://off.example/1', title: '구강세정기 비교' }] },
+    { domain: 'kin.naver.com', type: 'community', responses: 5, urls: [{ url: 'https://kin.naver.com/q', title: '캡슐 커피 머신 뭐가 좋나요' }] }] };
+  const fits = topicFit(['캡슐 커피 추천'], []);
+  const gaps = sourceGaps(cit, [], 5, [], null, [], fits);
+  assert.deepEqual(gaps.map((g) => g.domain), ['kin.naver.com']);
+  const out = actions({ missed: [], gaps, surfaces: [], citations: cit, citedWeek: '2026-12-20', rivalPool: 5 });
+  assert.match(out[0].title, /kin\.naver\.com의 이 업종 질문에 업체 이름을 밝히고 답하세요/);
+  assert.match(out[0].why, /가장 많이 인용된 글: “캡슐 커피 머신 뭐가 좋나요”/);
+  assert.match(surfaceTip('m', { domains: [{ domain: 'kin.naver.com', type: 'community', by_model: [{ model_id: 'm', responses: 3, answers: 9 }] }] }, ''), /업체 이름을 밝히고 답해 보세요/);
+});
+
+test('할 일: 대신 나온 이름 하나·답 하나뿐인 질문은 올리지 않고, 팁이 없는 표면도 그대로 고른다', () => {
+  const one = { text: '미용실 추천', answers: { answers: 4, named: 0, noPick: 0, rivals: [{ name: '가', count: 1 }], weekStart: '2026-12-20' } };
+  const surfaces = [{ modelId: 'm', name: 'GPT', measured: true, scored: true, trials: 20, mentions: 0, rival: { name: '가', mentions: 5 } }];
+  const out = actions({ missed: [one], gaps: [], surfaces, citations: { domains: [] }, citedWeek: '2026-12-20', rivalPool: 5 });
+  assert.deepEqual(out.map((a) => a.kind), ['surface']);
+  assert.equal(out[0].tip, null);
+  one.answers.rivals[0].count = 2;
+  const out2 = actions({ missed: [one], gaps: [], surfaces: [], citations: { domains: [] }, citedWeek: '2026-12-20', rivalPool: 5 });
+  assert.match(out2[0].why, /가 2개/);
 });
