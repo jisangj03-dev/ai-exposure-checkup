@@ -114,3 +114,12 @@ test('빈 출처: 측정 사이트·우리 이름이 든 쪽은 빼고 고친다
   const g = sourceGaps(cit, [], 5, ['올리브영'], 'https://www.oliveyoung.co.kr');
   assert.deepEqual(g.map((x) => x.domain), ['hwahae.co.kr']);
 });
+
+test('답 세기: 우리 이름으로 시작하는 제품·지점은 대신 나온 이름이 아니다', () => {
+  const res = { week_start: '2026-12-20', responses: [
+    { status: 'ok', model_id: 'a', response_text: '스타벅스 더블샷 돌체와 바리스타룰스가 맛있어요.', entities: [{ id: 'p1', name: '스타벅스 더블샷 돌체', rank: 1 }, { id: 'b1', name: '바리스타룰스', rank: 2 }] },
+  ] };
+  const a = readAnswers(res, 'sb', [], ['스타벅스']);
+  assert.equal(a.named, 1);
+  assert.deepEqual(a.rivals, [{ name: '바리스타룰스', count: 1 }]);
+});

@@ -249,6 +249,7 @@ function missed(list) {
         return `<div class="q">
           <p class="q-text">“${esc(q.text)}”</p>
           <p class="q-meta">${esc(week(a.weekStart))} AI 답 ${n(a.answers)}개 중 우리 이름 <b class="${a.named ? 'up' : 'down'}">${n(a.named)}번</b>${vol ? ` · ${esc(vol)}` : ''}</p>
+          ${a.named ? `<p class="muted">GenRank의 최근 4주 집계에는 이 업체 이름으로 잡히지 않은 질문입니다. 이번 주 답 글에는 이름(제품·지점 이름 포함)이 나와, 업체 이름으로 또렷이 나오게 하는 것이 할 일입니다.</p>` : ''}
           ${a.rivals.length ? `<p class="q-rivals">대신 나온 이름(답 개수): ${a.rivals.map((x) => `${esc(x.name)} <span class="num-s">${x.count}</span>`).join(', ')}</p>` : ''}
           ${quotes(a.perModel)}
         </div>`;

@@ -91,7 +91,9 @@ export function readAnswers(result, entityId, models, names = []) {
   const nameOf = new Map((models || []).map((m) => [m.model_id, m.name]));
   const answers = (result.responses || []).filter((r) => r.status === 'ok');
   const own = new Set(names.map(norm));
-  const isMe = (e) => e.id === entityId || own.has(norm(e.name));
+  // 이름이 우리 이름으로 시작하는 개체(우리 제품·지점, 예: '스타벅스 더블샷 돌체')는 대신 나온 이름이 아니라 우리로 본다
+  const ownList = [...own].filter((x) => x.length >= 2);
+  const isMe = (e) => e.id === entityId || ownList.some((o) => norm(e.name).startsWith(o));
   const rivals = new Map();
   let named = 0;
   const perModel = answers.map((r) => {
@@ -259,6 +261,8 @@ export async function buildReport(gr, id, catKey) {
       const q = missed.find((x) => x.slug === r.question?.slug);
       if (q) q.answers = readAnswers(r, e.id, r.models, names);
     }
+    // 답 글에서도 정말 이름이 안 나온 질문을 먼저(GenRank 집계엔 0이어도 제품·지점 이름으로 나온 질문은 뒤로)
+    missed = missed.map((q, i) => ({ q, i })).sort((x, y) => ((x.q.answers?.named ?? 0) > 0) - ((y.q.answers?.named ?? 0) > 0) || x.i - y.i).map((x) => x.q);
   }
 
   const trend = (ov.trend || []).find((t) => t.category?.key === cat.key)?.points || [];
