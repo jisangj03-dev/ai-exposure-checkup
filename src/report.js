@@ -1,14 +1,17 @@
-// 진단서 한 장을 만든다. 숫자는 GenRank.com이 준 원래 값만 쓰고, 다시 가중하거나 새 지수를 만들지 않는다.
-// 호출: overview 1 + matrix·detail·questions·citations 4 + 놓친 질문 답변 최대 3(질문당 1) = 최대 8.
+// 진단서 한 장을 만든다. GenRank.com이 준 값과, 그 원래 답변에서 이 앱이 센 횟수(답 몇 개 중 몇 번)만 쓴다. 다시 가중하거나 새 지수를 만들지 않는다.
+// 요청: overview 1 + matrix·detail·questions·citations 4 + 놓친 질문 답변 1(하루 한도는 질문 수만큼, 최대 3) + 지역 이름 0~1 = 하루 한도로 최대 9. 순위 밖 업체는 overview 1 + rankings 1.
+
+const weekKo = (d) => (d ? `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일 주` : '');
 
 const TYPE_KO = {
   portal: '포털', social: '소셜', community: '커뮤니티', directory: '업체 목록', shopping: '쇼핑',
   media: '언론', reference: '백과·자료', public: '공공', other: '기타',
 };
 
-// 가장 좁은(level 큰) 순위 업종을 고른다. 같으면 질문이 많은 쪽.
-export function pickCategory(cats) {
-  return [...cats].sort((a, b) => b.level - a.level || (b.questions ?? 0) - (a.questions ?? 0))[0];
+// 고른 업종이 있으면 그것, 없으면 최근 4주 이름이 가장 많이 나온 업종(같으면 질문 수, 그다음 좁은 업종).
+export function pickCategory(cats, key) {
+  return cats.find((c) => c.key === key) ||
+    [...cats].sort((a, b) => (b.mentions_4w ?? 0) - (a.mentions_4w ?? 0) || (b.questions ?? 0) - (a.questions ?? 0) || b.level - a.level)[0];
 }
 
 // 매트릭스에서 표면(AI)마다 우리 칸과 그 표면에서 가장 많이 나온 경쟁자를 뽑는다.
@@ -47,12 +50,21 @@ export function missedCandidates(catQuestions, entityQuestions, n = 3) {
     .slice(0, n);
 }
 
-// 원래 답변 글에서 이름 주변을 짧게 자른다(앞뒤 40자).
+// 답변 글의 서식 기호(**, ##, 표 칸, [2] 같은 각주, 구글 AI 개요의 [강조 표시 시작/끝])를 걷어 낸다.
+export function plain(text) {
+  return text
+    .replace(/\[강조 표시 (시작|끝)\]/g, '')
+    .replace(/\[\d+\]/g, '')
+    .replace(/\*\*|#{1,6} |\|[-| ]*\||\|/g, ' ');
+}
+
+// 원래 답변 글에서 이름 주변을 짧게 자른다(앞 40자, 모두 110자).
 export function quoteAround(text, name) {
   if (!text) return null;
+  text = plain(text).replace(/\s+/g, ' ').trim();
   const i = name ? text.indexOf(name) : -1;
   const at = i < 0 ? 0 : Math.max(0, i - 40);
-  const s = text.slice(at, at + 110).replace(/\s+/g, ' ').trim();
+  const s = text.slice(at, at + 110).trim();
   return (at > 0 ? '…' : '') + s + (at + 110 < text.length ? '…' : '');
 }
 
@@ -100,7 +112,7 @@ export function sourceGaps(citations, mySources, n = 5) {
 }
 
 // 이번 주 할 일 3가지. 이 앱의 해석이며 화면에도 그렇게 적는다.
-export function actions({ missed, gaps, surfaces }) {
+export function actions({ missed, gaps, surfaces, citations, citedWeek }) {
   const out = [];
   const m = missed.find((q) => q.answers && q.answers.answers > 0 && q.answers.named === 0);
   if (m) {
@@ -108,7 +120,7 @@ export function actions({ missed, gaps, surfaces }) {
     out.push({
       kind: 'question',
       title: `“${m.text}”에 답하는 글을 만드세요`,
-      why: `이번 주 이 질문에 AI 답 ${m.answers.answers}개가 나왔고 당신 이름은 0번이었습니다.${who ? ` 대신 나온 곳: ${who}.` : ''}`,
+      why: `${weekKo(m.answers.weekStart)} 측정에서 이 질문에 AI 답 ${m.answers.answers}개가 나왔고 당신 이름은 0번이었습니다.${who ? ` 대신 나온 곳: ${who}.` : ''}`,
     });
   }
   const g = gaps[0];
@@ -128,19 +140,37 @@ export function actions({ missed, gaps, surfaces }) {
       kind: 'surface',
       title: `${weak.name}에서 밀리고 있습니다`,
       why: `최근 4주 ${weak.name} 답 ${weak.trials}개 중 당신 이름은 ${weak.mentions}번, ${weak.rival.name} 이름은 ${weak.rival.mentions}번 나왔습니다.`,
-      tip: surfaceTip(weak.name),
+      tip: surfaceTip(weak.modelId, citations, weekKo(citedWeek)),
     });
   }
   return out;
 }
 
-function surfaceTip(name) {
-  if (/네이버/.test(name)) return '네이버 AI는 네이버 안의 글을 많이 봅니다. 플레이스 정보와 블로그 후기부터 채우세요.';
-  if (/구글|Google/i.test(name)) return '구글 AI 개요는 구글 검색 결과를 요약합니다. 자기 사이트에 이 질문의 답을 적어 두세요.';
-  return '대화형 AI는 웹에서 자주 인용되는 출처를 따라갑니다. 위 출처 목록에 이름을 올리는 것이 먼저입니다.';
+// 그 AI가 이 업종 답에서 가장 많이 인용한 사이트(업종 인용 자료, 한 주). 없으면 팁을 붙이지 않는다.
+export function surfaceTip(modelId, citations, week) {
+  let best = null;
+  for (const d of citations?.domains || []) {
+    const b = (d.by_model || []).find((x) => x.model_id === modelId);
+    if (b?.responses > 0 && (!best || b.responses > best.responses)) best = { domain: d.domain, responses: b.responses, answers: b.answers };
+  }
+  if (!best) return null;
+  return `${week ? week + ' ' : ''}이 AI의 이 업종 답${best.answers ? ` ${best.answers}개` : ''} 가운데 ${best.responses}개가 ${best.domain}을 인용했습니다. 그곳에 당신 정보가 있는지부터 보세요.`;
 }
 
-export async function buildReport(gr, id) {
+// 지역 지수에서 이 업체가 순위에 든 (지역, 질문) 쌍을 지역마다 하나로 묶는다: 질문 수와 가장 좋은 순위.
+export function regionRanks(regions, catKey, names) {
+  const by = new Map();
+  for (const r of regions || []) {
+    if (catKey && r.category_key !== catKey) continue;
+    const g = by.get(r.region_id) || { id: r.region_id, name: names.get(r.region_id) || r.region_slug, questions: 0, best: null };
+    g.questions++;
+    if (r.rank && (g.best == null || r.rank < g.best)) g.best = r.rank;
+    by.set(r.region_id, g);
+  }
+  return [...by.values()].sort((a, b) => (a.best ?? 99) - (b.best ?? 99)).slice(0, 5);
+}
+
+export async function buildReport(gr, id, catKey) {
   const ov = await gr(`/entities/${encodeURIComponent(id)}/overview`);
   const e = ov.entity;
   const base = {
@@ -153,9 +183,19 @@ export async function buildReport(gr, id) {
       .at(-1) || null,
   };
   const cats = ov.categories || [];
-  if (!cats.length) return { ...base, unmeasured: true };
+  if (!cats.length) {
+    // 순위에 든 업종이 없으면 막다른 화면 대신, 업체가 속한 업종에서 AI 답에 오르는 곳들을 보여 준다(호출 1).
+    const own = (e.categories || []).sort((a, b) => b.level - a.level)[0];
+    if (!own) return { ...base, unmeasured: true, leaders: null };
+    const rk = await gr(`/categories/${own.key}/rankings`, { limit: 5 });
+    return {
+      ...base,
+      unmeasured: true,
+      leaders: { key: own.key, name: own.name_ko, week: rk.week_start, total: rk.total, list: (rk.rankings || []).map((x) => ({ id: x.id, name: x.name, rank: x.rank })) },
+    };
+  }
 
-  const cat = pickCategory(cats);
+  const cat = pickCategory(cats, catKey);
   const [matrix, detail, cq, cit] = await Promise.all([
     gr(`/categories/${cat.key}/matrix`, { pin: e.id, limit: 10 }),
     gr(`/entities/${encodeURIComponent(e.id)}`),
@@ -169,7 +209,7 @@ export async function buildReport(gr, id) {
     slug: q.slug,
     text: q.text,
     intent: q.intent,
-    signals: q.signals ? { naverPc: q.signals.naver_pc, naverMobile: q.signals.naver_mobile, google: q.signals.google } : null,
+    signals: q.signals ? { naverPc: q.signals.naver_pc ?? null, naverMobile: q.signals.naver_mobile ?? null, google: q.signals.google ?? null } : null,
     answers: null,
   }));
   if (cand.length) {
@@ -185,17 +225,30 @@ export async function buildReport(gr, id) {
   const last = pts.at(-1), prev = pts.at(-2);
   const gaps = sourceGaps(cit, ov.sources);
 
+  // 지역 순위가 있을 때만 지역 이름을 읽는다(호출 1).
+  const myRegions = (ov.regions || []).filter((r) => r.category_key === cat.key);
+  let regions = [];
+  if (myRegions.length) {
+    const rg = await gr('/regions').catch(() => ({ regions: [] }));
+    regions = regionRanks(myRegions, cat.key, new Map((rg.regions || []).map((x) => [x.id, x.name_ko])));
+  }
+
   return {
     ...base,
     category: { key: cat.key, name: cat.name_ko, rank: cat.rank, total: cat.total, mentions4w: cat.mentions_4w, questions: cat.questions },
+    categories: [...cats]
+      .sort((a, b) => (b.mentions_4w ?? 0) - (a.mentions_4w ?? 0))
+      .slice(0, 6)
+      .map((c) => ({ key: c.key, name: c.name_ko, rank: c.rank, total: c.total, mentions4w: c.mentions_4w })),
     rankMove: last && prev && last.rank && prev.rank ? { from: prev.rank, to: last.rank, week: last.week_start } : null,
+    trend: pts.filter((p) => p.rank).map((p) => ({ week: p.week_start, rank: p.rank, total: p.total })),
     window: matrix.window,
     surfaces,
     coMentions: (ov.co_mentions || []).slice(0, 5).map((c) => ({ id: c.id, name: c.name, answers: c.answers, questions: c.questions })),
     citedWeek: cit.week_start,
     gaps,
     missed,
-    regions: (ov.regions || []).filter((r) => r.category_key === cat.key).slice(0, 5).map((r) => ({ slug: r.region_slug, rank: r.rank })),
-    actions: actions({ missed, gaps, surfaces }),
+    regions,
+    actions: actions({ missed, gaps, surfaces, citations: cit, citedWeek: cit.week_start }),
   };
 }

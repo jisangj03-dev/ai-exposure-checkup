@@ -63,6 +63,11 @@ a:hover { color: var(--red); }
 td .of { white-space: nowrap; }
 .cat { font-weight: 600; margin-left: 0.5rem; }
 .rank-note { margin: 0.5rem 0 0; font-size: 0.9375rem; }
+.trend { margin: 0.35rem 0 0; font-size: 0.875rem; color: var(--ink-2); }
+.trend b { color: var(--ink); }
+.chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.75rem; }
+.chip { padding: 0.25rem 0.6rem; border: 1px solid var(--rule); border-radius: 999px; font-size: 0.8125rem; color: var(--ink); text-decoration: none; }
+.chip.on { background: var(--ink); color: var(--sheet); border-color: var(--ink); }
 .up { color: var(--green); }
 .down { color: var(--red); }
 .muted { color: var(--ink-2); }

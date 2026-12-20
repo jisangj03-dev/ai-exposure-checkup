@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildReport } from '../src/report.js';
+import { buildReport, quoteAround, surfaceTip } from '../src/report.js';
 import { mockFetch } from '../src/mock.js';
 
 test('진단서: 가짜 응답으로 한 장 만들기', async () => {
@@ -8,26 +8,60 @@ test('진단서: 가짜 응답으로 한 장 만들기', async () => {
   assert.equal(r.entity.name, '예시치과');
   assert.equal(r.measuredWeek, '2026-12-13');
   assert.deepEqual(r.rankMove, { from: 4, to: 3, week: '2026-12-13' });
+  assert.equal(r.trend.length, 4);
   // Gemini 칸은 trials 0 → 측정 안 됨(0이 아니라 null)
-  const gem = r.surfaces.find((s) => s.name === 'Gemini');
+  const gem = r.surfaces.find((s) => s.modelId === 'google/gemini-3.5-flash-lite');
   assert.equal(gem.measured, false);
   assert.equal(gem.mentions, null);
-  // 네이버 AI 브리핑: 답 36개 중 0번, 최다 경쟁자 예시B치과 14번
-  const nb = r.surfaces.find((s) => s.name === '네이버 AI 브리핑');
+  // Naver AI Briefing: 답 36개 중 0번, 최다 경쟁자 예시B치과 14번
+  const nb = r.surfaces.find((s) => s.name === 'Naver AI Briefing');
   assert.deepEqual([nb.trials, nb.mentions, nb.rival.name, nb.rival.mentions], [36, 0, '예시B치과', 14]);
   // 4주 동안 나온 q-best는 놓친 질문이 아니다
   assert.deepEqual(r.missed.map((q) => q.slug), ['q-price', 'q-night', 'q-kids']);
   assert.equal(r.missed[0].answers.named, 0);
   assert.equal(r.missed[0].answers.answers, 5);
+  // 인용문에 서식 기호가 남지 않는다
+  for (const p of r.missed[0].answers.perModel) assert.doesNotMatch(p.quote, /\*\*|\[강조|\[\d+\]|## /);
   // 내가 인용된 blog.naver.com은 빈 출처에서 빠진다
   assert.ok(!r.gaps.some((g) => g.domain === 'blog.naver.com'));
   assert.equal(r.gaps[0].domain, 'modoodoc.example');
   assert.deepEqual(r.actions.map((a) => a.kind), ['question', 'source', 'surface']);
-  assert.match(r.actions[2].title, /네이버 AI 브리핑/);
+  // 네이버 표면 팁은 그 표면이 가장 많이 인용한 곳(blog.naver.com)을 숫자와 함께 말한다
+  assert.match(r.actions[2].title, /Naver AI Briefing/);
+  assert.match(r.actions[2].tip, /20개 가운데 9개가 blog\.naver\.com/);
+  // 지역 순위: 이름은 /regions에서, 가장 좋은 순위와 질문 수
+  assert.deepEqual(r.regions, [{ id: 'rg-1', name: '예시구', questions: 2, best: 2 }]);
 });
 
-test('측정 안 된 업체는 unmeasured', async () => {
+test('업종을 골라 다시 만들기', async () => {
+  const r = await buildReport(mockFetch, 'ex-me', 'mock-dental');
+  assert.equal(r.category.key, 'mock-dental');
+  assert.equal(r.categories.length, 1);
+});
+
+test('순위 밖 업체는 자기 업종 상위 업체로 이어 준다', async () => {
+  const r = await buildReport(mockFetch, 'ex-new');
+  assert.equal(r.unmeasured, true);
+  assert.deepEqual(r.leaders.list.map((x) => x.name), ['예시A치과', '예시B치과', '예시치과']);
+});
+
+test('업종도 없는 업체는 unmeasured', async () => {
   const gr = async () => ({ entity: { id: 'x', slug: 'x', name: 'X' }, categories: [], runs: [] });
   const r = await buildReport(gr, 'x');
   assert.equal(r.unmeasured, true);
+  assert.equal(r.leaders, null);
+});
+
+test('인용 자료가 없으면 팁을 지어내지 않는다', () => {
+  assert.equal(surfaceTip('serpapi/naver-ai-overview', { domains: [] }), null);
+});
+
+// 실제 API 답에 들어 있던 서식(1차 판 진단서에서 옮긴 짧은 조각).
+test('실제 답 서식 정리', () => {
+  const raw = [
+    '한국(국내) 기준으로는 [강조 표시 시작] 무신사·에이블리·지그재그 [강조 표시 끝] 가 사용자 규모 면에서 가장 무난한 출발점',
+    '**무신사**는 남녀 캐주얼과 디자이너 브랜드를 비교하기 좋고, **에이블리**는',
+    '주요 플랫폼으로는 쿠팡, G마켓, 11번가, 옥션 등이 있습니다.[2] [5] ### 주요 오픈마켓 순위 및 특징[2] [5] | 순위 (20',
+  ];
+  for (const t of raw) assert.doesNotMatch(quoteAround(t, ''), /\*\*|\[강조 표시|\[\d+\]|#|\|/);
 });

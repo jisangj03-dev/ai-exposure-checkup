@@ -3,8 +3,9 @@
 
 const W = '2026-12-13';
 const S = [
-  ['m-chatgpt', 'ChatGPT', 0.25], ['m-naver-brief', '네이버 AI 브리핑', 0.23], ['m-claude', 'Claude', 0.19],
-  ['m-gemini', 'Gemini', 0.16], ['m-google-aio', '구글 AI 개요', 0.09], ['m-naver-tab', '네이버 AI탭', 0.08],
+  // model_id와 이름은 실제 API가 주는 값의 모양 그대로(영문 이름).
+  ['openai/gpt-6-luna', 'GPT-6 Luna', 25], ['serpapi/naver-ai-overview', 'Naver AI Briefing', 23], ['anthropic/claude-haiku-5.5', 'Claude Haiku 5.5', 19],
+  ['google/gemini-3.5-flash-lite', 'Gemini 3.5 Flash-Lite', 16], ['serpapi/google-ai-overview', 'Google AI Overviews', 9], ['serpapi/naver-ai-mode', 'Naver AI Tab', 8],
 ];
 const E = [
   ['ex-a', '예시A치과'], ['ex-b', '예시B치과'], ['ex-me', '예시치과'], ['ex-c', '예시C치과'], ['ex-d', '예시D치과'],
@@ -39,7 +40,10 @@ const routes = {
     questions: [],
     co_mentions: [['ex-a', '예시A치과', 14], ['ex-b', '예시B치과', 9], ['ex-c', '예시C치과', 4]].map(([id, name, answers]) => ({ id, slug: id, name, answers, questions: 2, surfaces: 3 })),
     sources: [{ domain: 'blog.naver.com', type: 'portal', answers: 7, questions: 2, surfaces: 2 }],
-    regions: [],
+    regions: [
+      { region_id: 'rg-1', region_slug: 'seoul-ex', category_key: 'mock-dental', question_id: 'q-best--seoul-ex', rank: 2, score: 1, week_start: W },
+      { region_id: 'rg-1', region_slug: 'seoul-ex', category_key: 'mock-dental', question_id: 'q-price--seoul-ex', rank: 5, score: 1, week_start: W },
+    ],
     trend: [{ category: cat(), points: [['2026-11-22', 5], ['2026-11-29', 5], ['2026-12-06', 4], [W, 3]].map(([week_start, rank]) => ({ week_start, methodology_version: '7.0', rank, total: 41 })) }],
     runs: [{ id: 'run-1', week_start: W, scope: 'national', language: 'ko', status: 'completed' }],
     partial: [],
@@ -74,7 +78,22 @@ const routes = {
     meta: {}, category: cat(), week_start: W, weeks: [W],
     domains: [
       ['modoodoc.example', 'directory', 31], ['blog.naver.com', 'portal', 27], ['namu.example', 'reference', 12], ['news.example', 'media', 8],
-    ].map(([domain, type, responses]) => ({ domain, type, responses, questions: 3, models: 4, by_model: [], urls: [{ url: `https://${domain}/page`, title: `${domain} 치과 목록`, responses }] })),
+    ].map(([domain, type, responses]) => ({
+      domain, type, responses, questions: 3, models: 4,
+      // 네이버 표면은 blog.naver.com을, 나머지는 modoodoc.example을 가장 많이 인용한 것으로 둔다.
+      by_model: S.map(([model_id]) => ({ model_id, answers: 20, questions: 4, responses: model_id.includes('naver') === (domain === 'blog.naver.com') ? 9 : 2 })),
+      urls: [{ url: `https://${domain}/page`, title: `${domain} 치과 목록`, responses }],
+    })),
+  }),
+  '/regions': () => ({ meta: {}, regions: [{ id: 'rg-1', slug: 'seoul-ex', level: 'sigungu', parent_id: null, name_ko: '예시구', name_en: 'Ex-gu', aliases: [], leaves: [] }] }),
+  // 순위에 든 업종이 없는 업체: 자기 업종의 상위 업체를 보여 준다.
+  '/entities/ex-new/overview': () => ({
+    meta: {}, entity: { id: 'ex-new', slug: 'ex-new', name: '예시새치과', categories: [cat()] },
+    categories: [], runs: [{ week_start: W, scope: 'national', status: 'completed' }], partial: [],
+  }),
+  '/categories/mock-dental/rankings': () => ({
+    meta: {}, category: cat(), week_start: W, total: 41,
+    rankings: E.slice(0, 3).map(([id, name], i) => ({ id, slug: id, name, rank: i + 1, score: 1, previous_rank: null })),
   }),
   '/questions/results': (p) => ({
     meta: {},
@@ -86,7 +105,8 @@ const routes = {
         models: S.map(([model_id, name, weight]) => ({ model_id, name, provider: '', weight, web_search: true, collection: 'api' })),
         responses: S.filter((_, i) => i !== 3).map(([model_id]) => ({
           model_id, week_start: W, route: 'direct', status: 'ok',
-          response_text: `${q[1]}라면 예시A치과와 예시B치과가 자주 꼽힙니다. 예시A치과는 상담이 자세하다는 후기가 많습니다.`,
+          // 실제 답처럼 **굵게**, [강조 표시 시작/끝], 각주 [2]를 섞는다.
+          response_text: `## ${q[1]}\n**${q[1]}**라면 [강조 표시 시작] 예시A치과 [강조 표시 끝]와 예시B치과가 자주 꼽힙니다.[2] 예시A치과는 상담이 자세하다는 후기가 많습니다.`,
           entities: [{ id: 'ex-a', slug: 'ex-a', name: '예시A치과', rank: 1, role: 'answer' }, { id: 'ex-b', slug: 'ex-b', name: '예시B치과', rank: 2, role: 'answer' }],
           citations: [],
         })),

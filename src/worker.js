@@ -5,7 +5,7 @@ import { mockFetch } from './mock.js';
 const API = 'https://www.genrank.com/api/v2';
 const REPORT_TTL = 6 * 3600; // 한국 지수는 주 1회 갱신이라 6시간 캐시면 충분하다
 const SEARCH_TTL = 24 * 3600;
-const QUOTA_FLOOR = 20; // 하루 남은 호출이 이보다 적으면 새 진단을 멈추고 캐시만 내준다
+const QUOTA_FLOOR = 20; // 마지막으로 본 하루 남은 호출이 이보다 적으면 1시간 동안 새 검색·진단을 멈추고 캐시만 내준다
 
 export class ApiError extends Error {
   constructor(status, code, extra = {}) {
@@ -59,6 +59,7 @@ async function search(env, q) {
   const key = 's:' + q.toLowerCase();
   const hit = await env.CACHE.get(key, 'json');
   if (hit) return json(hit);
+  if (await quotaLow(env)) return json({ code: 'QUOTA_LOW' }, 503);
   const ctx = {};
   const r = await makeClient(env, ctx)('/entities/search', { q, limit: 8 });
   const out = {
@@ -69,7 +70,12 @@ async function search(env, q) {
       website: e.website || null,
       categories: (e.categories || []).map((c) => c.name_ko),
       mentions4w: e.score_summary?.mentions_4w ?? null,
-    })),
+      trials4w: e.score_summary?.trials_4w ?? null,
+    }))
+      // 최근 4주 AI 답에 이름이 나온 곳을 위로(진단할 숫자가 있는 곳). 같은 무리 안에서는 GenRank가 준 순서를 지킨다.
+      .map((it, i) => ({ it, i }))
+      .sort((a, b) => ((b.it.mentions4w ?? 0) > 0) - ((a.it.mentions4w ?? 0) > 0) || a.i - b.i)
+      .map(({ it }) => it),
   };
   await env.CACHE.put(key, JSON.stringify(out), { expirationTtl: SEARCH_TTL });
   await saveQuota(env, ctx);
@@ -81,18 +87,22 @@ async function saveQuota(env, ctx) {
     await env.CACHE.put('quota', String(ctx.quota), { expirationTtl: 3600 });
 }
 
-async function report(env, id) {
-  if (!/^[\w.-]{1,120}$/.test(id)) return json({ code: 'BAD_ID' }, 400);
-  const key = 'r:' + id;
+// 마지막으로 본 하루 남은 호출 수(1시간 동안 기억)가 바닥 아래면 새 호출을 멈춘다.
+async function quotaLow(env) {
+  const left = await env.CACHE.get('quota');
+  return left != null && Number(left) < QUOTA_FLOOR;
+}
+
+async function report(env, id, cat) {
+  if (!/^[\w.-]{1,120}$/.test(id) || (cat && !/^[\w-]{1,120}$/.test(cat))) return json({ code: 'BAD_ID' }, 400);
+  const key = 'r:' + id + (cat ? ':' + cat : '');
   const hit = await env.CACHE.get(key, 'json');
   if (hit) return json(hit);
-  const left = await env.CACHE.get('quota');
-  if (left != null && Number(left) < QUOTA_FLOOR) return json({ code: 'QUOTA_LOW' }, 503);
+  if (await quotaLow(env)) return json({ code: 'QUOTA_LOW' }, 503);
   const ctx = {};
-  const out = await buildReport(makeClient(env, ctx), id);
+  const out = await buildReport(makeClient(env, ctx), id, cat);
   out.generatedAt = new Date().toISOString();
   await env.CACHE.put(key, JSON.stringify(out), { expirationTtl: REPORT_TTL });
-  if (out.entity.id !== id) await env.CACHE.put('r:' + out.entity.id, JSON.stringify(out), { expirationTtl: REPORT_TTL });
   await saveQuota(env, ctx);
   return json(out);
 }
@@ -103,7 +113,7 @@ export default {
     try {
       if (url.pathname === '/api/search') return await search(env, url.searchParams.get('q'));
       const m = url.pathname.match(/^\/api\/report\/([^/]+)$/);
-      if (m) return await report(env, decodeURIComponent(m[1]));
+      if (m) return await report(env, decodeURIComponent(m[1]), url.searchParams.get('cat') || '');
       return json({ code: 'NOT_FOUND' }, 404);
     } catch (e) {
       return fail(e);
