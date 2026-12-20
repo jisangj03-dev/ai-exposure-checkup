@@ -5,7 +5,7 @@ import { mockFetch } from './mock.js';
 const API = 'https://www.genrank.com/api/v2';
 const REPORT_TTL = 6 * 3600; // 한국 지수는 주 1회 갱신이라 6시간 캐시면 충분하다
 const SEARCH_TTL = 24 * 3600;
-const KEY = 'v6:'; // 캐시 판: 진단서 모양이 바뀌면 올려 옛 캐시를 버린다
+const KEY = 'v7:'; // 캐시 판: 진단서 모양이 바뀌면 올려 옛 캐시를 버린다
 const QUOTA_FLOOR = 20; // 마지막으로 본 하루 남은 호출이 이보다 적으면 1시간 동안 새 검색·진단을 멈추고 캐시만 내준다
 
 export class ApiError extends Error {
@@ -86,6 +86,8 @@ async function search(env, q) {
       .sort((a, b) => site(b.it) - site(a.it) || exact(b.it) - exact(a.it) || has(b.it) - has(a.it) || ((b.it.mentions4w ?? 0) > 0) - ((a.it.mentions4w ?? 0) > 0) || a.i - b.i)
       .map(({ it }) => it),
   };
+  // 홈페이지가 그 주소인 곳이 없으면 주소 앞부분 이름으로만 찾은 결과임을 화면에 알린다(GenRank에 홈페이지가 비어 있는 업체가 많다).
+  if (host && !out.items.some(site)) out.byName = q;
   await env.CACHE.put(key, JSON.stringify(out), { expirationTtl: SEARCH_TTL });
   return json(out);
 }

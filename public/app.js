@@ -74,13 +74,13 @@ async function find(q) {
   const me = ++finding;
   box.innerHTML = `<p class="muted">찾는 중…</p>`;
   try {
-    const { items = [] } = await api('/api/search?q=' + encodeURIComponent(q));
+    const { items = [], byName } = await api('/api/search?q=' + encodeURIComponent(q));
     if (me !== finding) return;
     if (!items.length) {
       box.innerHTML = `<p class="empty">“${esc(q)}”(으)로는 찾지 못했습니다. 간판에 적힌 업체 이름이나 영문 이름으로 다시 찾아 보세요.</p>`;
       return;
     }
-    box.innerHTML = `<ul class="hits">${items
+    box.innerHTML = `${byName ? `<p class="muted">홈페이지를 이 주소로 적어 둔 업체가 없어 “${esc(byName)}” 이름으로 찾은 결과입니다. 찾는 업체가 없으면 간판에 적힌 한글 이름으로 찾아 보세요.</p>` : ''}<ul class="hits">${items
       .map(
         (it) => `<li><a data-nav href="/d/${encodeURIComponent(it.id)}">
           <span class="hit-name">${esc(it.name)}</span>
