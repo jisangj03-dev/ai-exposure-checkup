@@ -271,7 +271,7 @@ function questions(real) {
         return `<div class="q">
           <p class="q-text">“${esc(q.text)}”</p>
           <p class="q-meta">${esc(week(a.weekStart))} AI 답 ${n(a.answers)}개 중 우리 이름 <b class="${a.named ? 'up' : 'down'}">${n(a.named)}번</b>${vol ? ` · ${esc(vol)}` : ''}</p>
-          ${a.rivals.length ? `<p class="q-rivals">대신 나온 업체(이 업종 순위 상위 업체만, 답 개수): ${a.rivals.map((x) => `${esc(x.name)} <span class="num-s">${x.count}</span>`).join(', ')}</p>` : ''}
+          ${a.rivals.length ? `<p class="q-rivals">대신 나온 이름(GenRank 이 업종 순위에 있는 이름만, 답 개수): ${a.rivals.map((x) => `${esc(x.name)} <span class="num-s">${x.count}</span>`).join(', ')}</p>` : ''}
           ${quotes(a.perModel)}
         </div>`;
       })
