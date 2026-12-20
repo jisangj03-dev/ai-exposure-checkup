@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildReport, quoteAround, surfaceTip, pickCategory, readAnswers, sourceGaps } from '../src/report.js';
+import { buildReport, quoteAround, plain, surfaceTip, pickCategory, readAnswers, sourceGaps } from '../src/report.js';
 import { mockFetch } from '../src/mock.js';
 
 test('진단서: 가짜 응답으로 한 장 만들기', async () => {
@@ -77,8 +77,8 @@ test('업종 고르기: 맨 위 업종은 아래 업종이 있으면 건너뛴�
   assert.equal(pickCategory([{ key: 'software', level: 1, mentions_4w: 1 }]).key, 'software');
 });
 
-test('업종 고르기: 이름이 절반 이상 나온 업종 가운데 가장 좁은 것', () => {
-  // 스타벅스형: 식품(넓음)보다 커피(좁음, 절반 넘게 나옴)
+test('업종 고르기: 이름이 3분의 1 이상 나온 업종 가운데 가장 좁은 것', () => {
+  // 스타벅스형: 식품(넓음)보다 커피(좁음, 3분의 1 넘게 나옴)
   const sb = [
     { key: 'food', level: 2, mentions_4w: 120 },
     { key: 'food-coffee', level: 3, mentions_4w: 100 },
@@ -131,4 +131,29 @@ test('업종 고르기: 미용실이 넓은 업종의 3분의 1을 넘으면 미
     { key: 'barber', level: 3, mentions_4w: 1 },
   ];
   assert.equal(pickCategory(cats).key, 'hair');
+});
+
+test('인용: 우리 개체만 뽑히고 글에 이름이 없으면 "글에 이름 나옴"으로 치지 않는다', () => {
+  const res = { week_start: '2026-12-20', responses: [
+    { status: 'ok', model_id: 'a', response_text: '커트는 동네 디자이너에게 맡기세요. 준오헤어 홍대1호점도 괜찮습니다.', entities: [{ id: 'me', name: '리안헤어', rank: 1 }, { id: 'j2', name: '준오헤어 홍대1호점', rank: 2 }] },
+  ] };
+  const a = readAnswers(res, 'me', [], ['리안헤어']);
+  assert.equal(a.perModel[0].mine, true);
+  assert.equal(a.perModel[0].inText, false);
+  assert.match(a.perModel[0].quote, /준오헤어/);
+});
+
+test('대신 나온 이름: 업종 순위 행만 세고 지점은 본점으로 묶는다', () => {
+  const rows = [{ id: 'me', name: '리안헤어' }, { id: 'j', name: '준오헤어' }];
+  const res = { week_start: '2026-12-20', responses: [
+    { status: 'ok', model_id: 'a', response_text: '준오헤어, 준오헤어 홍대1호점, 네이버 예약, 다이슨', entities: [{ id: 'j', name: '준오헤어', rank: 1 }, { id: 'j2', name: '준오헤어 홍대1호점', rank: 2 }, { id: 'nv', name: '네이버 예약', rank: 3 }, { id: 'dy', name: '다이슨', rank: 4 }] },
+  ] };
+  const a = readAnswers(res, 'me', [], ['리안헤어'], rows);
+  assert.deepEqual(a.rivals, [{ name: '준오헤어', count: 1 }]);
+  assert.equal(a.named, 0);
+});
+
+test('서식 정리: 마크다운 링크는 글자만, 표 구분 줄은 지운다', () => {
+  assert.equal(plain('[스타벅스 메뉴](https://x.example/a) 보기').trim(), '스타벅스 메뉴 보기');
+  assert.doesNotMatch(plain('| a | b |\n|:---|---:|'), /---/);
 });

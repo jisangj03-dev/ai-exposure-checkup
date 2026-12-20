@@ -1,5 +1,5 @@
 // 진단서 한 장을 만든다. GenRank.com이 준 값과, 그 원래 답변에서 이 앱이 센 횟수(답 몇 개 중 몇 번)만 쓴다. 다시 가중하거나 새 지수를 만들지 않는다.
-// 요청: overview 1 + matrix·detail·questions·citations 4 + 놓친 질문 답변 1(하루 한도는 질문 수만큼, 최대 3) + 지역 이름 0~1 = 하루 한도로 최대 9. 순위 밖 업체는 overview 1 + rankings 1.
+// 요청: overview 1 + matrix·detail·questions·citations 4 + 놓친 질문 답변 1(하루 한도는 질문 수만큼, 최대 6) + 지역 이름 0~1 = 하루 한도로 최대 12. 순위 밖 업체는 overview 1 + rankings 1.
 
 const weekKo = (d) => (d ? `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일 주` : '');
 
@@ -71,49 +71,79 @@ export function plain(text) {
   return text
     .replace(/\[강조 표시 (시작|끝)\]/g, '')
     .replace(/\[\d+\]/g, '')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1') // [글](주소) → 글
     .replace(/\*\*/g, '')
+    .replace(/:?-{3,}:?/g, ' ') // 표 구분 줄(:---)
     .replace(/#{1,6} |\|[-| ]*\||\|/g, ' ');
 }
 
-// 원래 답변 글에서 이름 주변을 짧게 자른다(앞 40자, 모두 110자). 대소문자는 가리지 않는다.
+const clean = (text) => plain(text || '').replace(/\s+/g, ' ').trim();
+
+// 답 글 안에서 이름들 가운데 실제로 적힌 첫 위치(띄어쓰기·대소문자 무시, 두 글자 이상). 없으면 -1.
+export function findName(text, names) {
+  let best = -1;
+  for (const n of names || []) {
+    const chars = [...String(n || '').replace(/\s+/g, '')];
+    if (chars.length < 2) continue;
+    const m = new RegExp(chars.map((c) => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s*'), 'i').exec(text);
+    if (m && (best < 0 || m.index < best)) best = m.index;
+  }
+  return best;
+}
+
+// 원래 답변 글에서 이름 주변을 짧게 자른다(앞 40자, 모두 110자). 이름을 못 찾으면 글 맨 앞.
 export function quoteAround(text, name) {
   if (!text) return null;
-  text = plain(text).replace(/\s+/g, ' ').trim();
-  const i = name ? text.toLowerCase().indexOf(name.toLowerCase()) : -1;
+  text = clean(text);
+  const i = findName(text, [].concat(name || []));
   const at = i < 0 ? 0 : Math.max(0, i - 40);
   const s = text.slice(at, at + 110).trim();
   return (at > 0 ? '…' : '') + s + (at + 110 < text.length ? '…' : '');
 }
 
 // 한 질문의 이번 주 원래 답변들에서 우리 이름이 나왔는지, 누가 나왔는지 센다.
-// 우리 이름: GenRank가 답에서 뽑은 이름(개체 id) 또는 답 글 안의 이름·별칭. 대신 나온 이름: 개체 id로 묶어 답마다 한 번.
-export function readAnswers(result, entityId, models, names = []) {
+// 우리 이름: 답 글 안에 이름·별칭이 적혔거나, GenRank가 그 답에서 우리 개체를 뽑은 것(글에 그대로 없으면 inText:false).
+// 대신 나온 이름: 이 업종 순위 행(rows)에 든 업체만, 지점·제품은 그 업체 이름으로 묶어 답마다 한 번.
+// rows가 없으면(시험) 개체마다 따로 센다.
+export function readAnswers(result, entityId, models, names = [], rows = null) {
   const nameOf = new Map((models || []).map((m) => [m.model_id, m.name]));
   const answers = (result.responses || []).filter((r) => r.status === 'ok');
-  const own = new Set(names.map(norm));
-  // 이름이 우리 이름으로 시작하는 개체(우리 제품·지점, 예: '스타벅스 더블샷 돌체')는 대신 나온 이름이 아니라 우리로 본다
-  const ownList = [...own].filter((x) => x.length >= 2);
-  const isMe = (e) => e.id === entityId || ownList.some((o) => norm(e.name).startsWith(o));
+  const own = names.map(norm).filter((x) => x.length >= 2);
+  const isMine = (e) => e.id === entityId || own.some((o) => norm(e.name).startsWith(o));
+  // 개체 → 묶을 업체 {key, name}. 업종 순위 밖(산지·플랫폼·제품 등)은 null.
+  const rowOf = (e) => {
+    if (!rows) return { key: e.id || norm(e.name), name: e.name };
+    const r = rows.find((x) => x.id === e.id) || rows.find((x) => norm(x.name).length >= 2 && norm(e.name).startsWith(norm(x.name)));
+    return r ? { key: r.id, name: r.name } : null;
+  };
   const rivals = new Map();
   let named = 0;
   const perModel = answers.map((r) => {
+    const text = clean(r.response_text);
     const ents = [...(r.entities || [])].sort((a, b) => (a.rank ?? 99) - (b.rank ?? 99));
-    const said = ents.some(isMe) ? ents.find(isMe).name : nameIn(r.response_text, names);
-    if (said) named++;
+    const mineEnts = ents.filter(isMine);
+    const ownNames = [...mineEnts.map((e) => e.name), ...names];
+    const inText = findName(text, ownNames) >= 0;
+    const mine = inText || mineEnts.length > 0;
+    if (mine) named++;
     const seen = new Set();
+    let top = null;
     for (const e of ents) {
-      const k = e.id || norm(e.name);
-      if (isMe(e) || seen.has(k)) continue;
-      seen.add(k);
-      const g = rivals.get(k) || { name: e.name, count: 0 };
+      if (isMine(e)) continue;
+      const g0 = rowOf(e);
+      if (!g0 || g0.key === entityId || seen.has(g0.key)) continue;
+      seen.add(g0.key);
+      if (!top && findName(text, [e.name, g0.name]) >= 0) top = e;
+      const g = rivals.get(g0.key) || { name: g0.name, count: 0 };
       g.count++;
-      rivals.set(k, g);
+      rivals.set(g0.key, g);
     }
-    const top = ents.filter((e) => !isMe(e))[0];
     return {
       model: nameOf.get(r.model_id) || r.model_id,
-      mine: !!said,
-      quote: said ? quoteAround(r.response_text, said) : top ? quoteAround(r.response_text, top.name) : null,
+      mine,
+      inText: mine ? inText : null,
+      // 우리 이름이 글에 있으면 그 주변, 없으면 글에 실제로 적힌 대신 나온 업체 주변. 둘 다 없으면 글 맨 앞.
+      quote: quoteAround(r.response_text, inText ? ownNames : top ? [top.name, rowOf(top).name] : null),
     };
   });
   return {
@@ -169,7 +199,7 @@ export function actions({ missed, gaps, surfaces, citations, citedWeek, rivalPoo
     out.push({
       kind: 'source',
       title: `${g.domain}에 당신 정보가 실리게 하세요`,
-      why: `${weekKo(citedWeek)} 이 업종 AI 답 ${g.responses}개가 이 ${g.type} 사이트를 인용했습니다. GenRank가 집계한 ‘당신 이름이 나온 답의 출처’에는 이 사이트가 없습니다.`,
+      why: `${weekKo(citedWeek)} 이 업종 AI 답 ${g.responses}개가 이 ${g.type === '기타' ? '' : g.type + ' '}사이트를 인용했습니다. GenRank가 집계한 ‘당신 이름이 나온 답의 출처’에는 이 사이트가 없습니다.`,
     });
   }
   const weak = surfaces
@@ -180,7 +210,7 @@ export function actions({ missed, gaps, surfaces, citations, citedWeek, rivalPoo
     out.push({
       kind: 'surface',
       title: `${weak.name}에서 밀리고 있습니다`,
-      why: `최근 4주 ${weak.name} 답 ${weak.trials}개 중 당신 이름은 ${weak.mentions}번, 이 업종 상위 ${rivalPool}곳 가운데 이 AI 답에 가장 많이 나온 ${weak.rival.name}은(는) ${weak.rival.mentions}번 나왔습니다.`,
+      why: `최근 4주 ${weak.name} 답 ${weak.trials}개 중 당신 이름은 ${weak.mentions}번 나왔습니다. 이 업종 상위 ${rivalPool}곳(당신 제외) 가운데 이 AI 답에 가장 많이 나온 곳은 ${weak.rival.name}, ${weak.rival.mentions}번입니다.`,
       tip: surfaceTip(weak.modelId, citations, weekKo(citedWeek), names, website),
     });
   }
@@ -247,7 +277,7 @@ export async function buildReport(gr, id, catKey) {
   ]);
 
   const surfaces = surfaceCells(matrix, e.id);
-  const cand = missedCandidates(cq.questions, detail.questions);
+  const cand = missedCandidates(cq.questions, detail.questions, 6);
   let missed = cand.map((q) => ({
     slug: q.slug,
     text: q.text,
@@ -259,11 +289,13 @@ export async function buildReport(gr, id, catKey) {
     const bulk = await gr('/questions/results', { slugs: cand.map((q) => q.slug).join(',') });
     for (const r of bulk.results || []) {
       const q = missed.find((x) => x.slug === r.question?.slug);
-      if (q) q.answers = readAnswers(r, e.id, r.models, names);
+      if (q) q.answers = readAnswers(r, e.id, r.models, names, matrix.rows || []);
     }
-    // 답 글에서도 정말 이름이 안 나온 질문을 먼저(GenRank 집계엔 0이어도 제품·지점 이름으로 나온 질문은 뒤로)
-    missed = missed.map((q, i) => ({ q, i })).sort((x, y) => ((x.q.answers?.named ?? 0) > 0) - ((y.q.answers?.named ?? 0) > 0) || x.i - y.i).map((x) => x.q);
   }
+  // 놓친 질문 = 4주 집계에 없고, 측정 주 답 글에도 이름이 한 번도 없는 질문(GenRank 질문 순위 순, 최대 3).
+  // 4주 집계엔 없는데 측정 주 답에 이름이 나온 질문은 따로 둔다(제품·지점 이름으로 나온 경우 등).
+  const nearly = missed.filter((q) => (q.answers?.named ?? 0) > 0).slice(0, 3);
+  missed = missed.filter((q) => !((q.answers?.named ?? 0) > 0)).slice(0, 3);
 
   const trend = (ov.trend || []).find((t) => t.category?.key === cat.key)?.points || [];
   const pts = [...trend].sort((a, b) => a.week_start.localeCompare(b.week_start));
@@ -295,6 +327,7 @@ export async function buildReport(gr, id, catKey) {
     citedWeek: cit.week_start,
     gaps,
     missed,
+    nearly,
     regions,
     actions: actions({ missed, gaps, surfaces, citations: cit, citedWeek: cit.week_start, rivalPool, names, website: e.website }),
   };
