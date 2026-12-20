@@ -5,6 +5,7 @@ import { mockFetch } from './mock.js';
 const API = 'https://www.genrank.com/api/v2';
 const REPORT_TTL = 6 * 3600; // 한국 지수는 주 1회 갱신이라 6시간 캐시면 충분하다
 const SEARCH_TTL = 24 * 3600;
+const KEY = 'v3:'; // 캐시 판: 진단서 모양이 바뀌면 올려 옛 캐시를 버린다
 const QUOTA_FLOOR = 20; // 마지막으로 본 하루 남은 호출이 이보다 적으면 1시간 동안 새 검색·진단을 멈추고 캐시만 내준다
 
 export class ApiError extends Error {
@@ -56,12 +57,14 @@ function fail(e) {
 async function search(env, q) {
   q = (q || '').trim();
   if (q.length < 2 || q.length > 100) return json({ code: 'BAD_QUERY' }, 400);
-  const key = 's:' + q.toLowerCase();
+  const key = KEY + 's:' + q.toLowerCase();
   const hit = await env.CACHE.get(key, 'json');
   if (hit) return json(hit);
   if (await quotaLow(env)) return json({ code: 'QUOTA_LOW' }, 503);
   const ctx = {};
-  const r = await makeClient(env, ctx)('/entities/search', { q, limit: 8 });
+  const r = await makeClient(env, ctx)('/entities/search', { q, limit: 8 }).finally(() => saveQuota(env, ctx));
+  const want = q.toLowerCase().replace(/\s+/g, '');
+  const exact = (it) => it.name.toLowerCase().replace(/\s+/g, '') === want;
   const out = {
     items: (r.entities || r.results || []).map((e) => ({
       id: e.id,
@@ -72,13 +75,12 @@ async function search(env, q) {
       mentions4w: e.score_summary?.mentions_4w ?? null,
       trials4w: e.score_summary?.trials_4w ?? null,
     }))
-      // 최근 4주 AI 답에 이름이 나온 곳을 위로(진단할 숫자가 있는 곳). 같은 무리 안에서는 GenRank가 준 순서를 지킨다.
+      // 이름이 검색어와 똑같은 곳 먼저, 그다음 최근 4주 AI 답에 이름이 나온 곳(진단할 숫자가 있는 곳). 같은 무리 안에서는 GenRank가 준 순서를 지킨다.
       .map((it, i) => ({ it, i }))
-      .sort((a, b) => ((b.it.mentions4w ?? 0) > 0) - ((a.it.mentions4w ?? 0) > 0) || a.i - b.i)
+      .sort((a, b) => exact(b.it) - exact(a.it) || ((b.it.mentions4w ?? 0) > 0) - ((a.it.mentions4w ?? 0) > 0) || a.i - b.i)
       .map(({ it }) => it),
   };
   await env.CACHE.put(key, JSON.stringify(out), { expirationTtl: SEARCH_TTL });
-  await saveQuota(env, ctx);
   return json(out);
 }
 
@@ -95,15 +97,15 @@ async function quotaLow(env) {
 
 async function report(env, id, cat) {
   if (!/^[\w.-]{1,120}$/.test(id) || (cat && !/^[\w-]{1,120}$/.test(cat))) return json({ code: 'BAD_ID' }, 400);
-  const key = 'r:' + id + (cat ? ':' + cat : '');
+  const key = KEY + 'r:' + id + (cat ? ':' + cat : '');
   const hit = await env.CACHE.get(key, 'json');
   if (hit) return json(hit);
   if (await quotaLow(env)) return json({ code: 'QUOTA_LOW' }, 503);
   const ctx = {};
-  const out = await buildReport(makeClient(env, ctx), id, cat);
+  // 오류로 끝나도 마지막으로 본 남은 호출 수는 기억한다
+  const out = await buildReport(makeClient(env, ctx), id, cat).finally(() => saveQuota(env, ctx));
   out.generatedAt = new Date().toISOString();
   await env.CACHE.put(key, JSON.stringify(out), { expirationTtl: REPORT_TTL });
-  await saveQuota(env, ctx);
   return json(out);
 }
 

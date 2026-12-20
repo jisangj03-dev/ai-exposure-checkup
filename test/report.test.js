@@ -1,13 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildReport, quoteAround, surfaceTip, pickCategory } from '../src/report.js';
+import { buildReport, quoteAround, surfaceTip, pickCategory, readAnswers, sourceGaps } from '../src/report.js';
 import { mockFetch } from '../src/mock.js';
 
 test('진단서: 가짜 응답으로 한 장 만들기', async () => {
   const r = await buildReport(mockFetch, 'ex-me');
   assert.equal(r.entity.name, '예시치과');
   assert.equal(r.measuredWeek, '2026-12-13');
-  assert.deepEqual(r.rankMove, { from: 4, to: 3, week: '2026-12-13' });
+  assert.deepEqual(r.rankMove, { from: 4, to: 3, fromWeek: '2026-12-06', week: '2026-12-13' });
   assert.equal(r.trend.length, 4);
   // Gemini 칸은 trials 0 → 측정 안 됨(0이 아니라 null)
   const gem = r.surfaces.find((s) => s.modelId === 'google/gemini-3.5-flash-lite');
@@ -75,4 +75,42 @@ test('업종 고르기: 맨 위 업종은 아래 업종이 있으면 건너뛴�
   assert.equal(pickCategory(cats).key, 'products-beauty');
   assert.equal(pickCategory(cats, 'products').key, 'products');
   assert.equal(pickCategory([{ key: 'software', level: 1, mentions_4w: 1 }]).key, 'software');
+});
+
+test('업종 고르기: 이름이 절반 이상 나온 업종 가운데 가장 좁은 것', () => {
+  // 스타벅스형: 식품(넓음)보다 커피(좁음, 절반 넘게 나옴)
+  const sb = [
+    { key: 'food', level: 2, mentions_4w: 120 },
+    { key: 'food-coffee', level: 3, mentions_4w: 100 },
+    { key: 'food-dessert', level: 3, mentions_4w: 10 },
+  ];
+  assert.equal(pickCategory(sb).key, 'food-coffee');
+});
+
+test('이름 세기: 답 글에 이름이 있으면 0번으로 세지 않고, 같은 곳은 한 번만', () => {
+  const res = {
+    week_start: '2026-12-20',
+    responses: [
+      { model_id: 'a', status: 'ok', response_text: '**올리브영**에서 확인한 가격 기준으로는 라운드랩이 좋습니다.',
+        entities: [{ id: 'p1', name: '라운드랩', rank: 1 }, { id: 'p1', name: 'Round Lab', rank: 2 }] },
+      { model_id: 'b', status: 'ok', response_text: '라운드랩과 토리든을 추천합니다.',
+        entities: [{ id: 'p1', name: '라운드랩', rank: 1 }, { id: 'p2', name: '토리든', rank: 2 }] },
+    ],
+  };
+  const a = readAnswers(res, 'me', [], ['올리브영', 'OLIVE YOUNG']);
+  assert.equal(a.named, 1);
+  assert.deepEqual(a.rivals, [{ name: '라운드랩', count: 2 }, { name: '토리든', count: 1 }]);
+  assert.equal(a.perModel[0].mine, true);
+  assert.match(a.perModel[0].quote, /올리브영에서 확인한/);
+});
+
+test('빈 출처: 측정 사이트·우리 이름이 든 쪽은 빼고 고친다', () => {
+  const cit = { domains: [
+    { domain: 'genrank.com', type: 'other', responses: 65, urls: [] },
+    { domain: 'beauticslab.com', type: 'media', responses: 27, urls: [{ url: 'https://beauticslab.com/blog/oliveyoung-whitening', title: '미백 앰플' }] },
+    { domain: 'www.oliveyoung.co.kr', type: 'shopping', responses: 20, urls: [] },
+    { domain: 'hwahae.co.kr', type: 'community', responses: 24, urls: [{ url: 'https://hwahae.co.kr/x', title: '화해 랭킹' }] },
+  ] };
+  const g = sourceGaps(cit, [], 5, ['올리브영'], 'https://www.oliveyoung.co.kr');
+  assert.deepEqual(g.map((x) => x.domain), ['hwahae.co.kr']);
 });
