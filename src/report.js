@@ -41,13 +41,13 @@ export const isBranch = (name, own) => {
 };
 
 // 여러 낱말 이름은 첫 낱말을 브랜드로 본다: '바리스타룰스 플란넬드립 라떼' → '바리스타룰스', '고정현헤어 청라 1호점' → '고정현헤어'.
-// 첫 낱말이 한 글자이거나 일반 말(카페·커피·헤어)·동네 이름(강남·홍대·○○역)이면 묶지 않고 이름 그대로 쓴다.
+// 첫 낱말이 한글이 아니거나('Round Lab'·'La Roche-Posay'는 여러 낱말이 한 브랜드), 한 글자이거나, 일반 말(카페·커피·헤어)·동네 이름(강남·홍대·○○역)이면 묶지 않고 이름 그대로 쓴다.
 // ponytail: 동네 이름은 자주 나오는 것만 적은 목록이라, 목록 밖 동네로 시작하는 두 가게가 한 이름으로 묶일 수 있다.
-const LEAD = /^(카페|커피|cafe|coffee|the|더|헤어|미용실|뷰티|살롱|salon|치과|병원|의원|한의원|서울|부산|대구|인천|광주|대전|울산|세종|경기|제주|강남|강북|강서|강동|서초|송파|홍대|신촌|명동|건대|잠실|청라|분당|판교|일산|수원|성수|합정|연남|이태원|압구정|청담|신사|역삼|선릉|논현|종로|여의도|목동|노원|마포|용산|성남|부천|안양|해운대|서면|동성로)$|(역|동|구|시)$/i;
+const LEAD = /^(카페|커피|더|닥터|헤어|미용실|뷰티|살롱|salon|치과|병원|의원|한의원|서울|부산|대구|인천|광주|대전|울산|세종|경기|제주|강남|강북|강서|강동|서초|송파|홍대|신촌|명동|건대|잠실|청라|분당|판교|일산|수원|성수|합정|연남|이태원|압구정|청담|신사|역삼|선릉|논현|종로|여의도|목동|노원|마포|용산|성남|부천|안양|해운대|서면|동성로)$|(역|동|구|시)$/i;
 export const brandOf = (name) => {
   const s = String(name || '').trim();
   const w = s.split(/\s+/);
-  return w.length > 1 && [...w[0]].length >= 2 && !LEAD.test(w[0]) ? w[0] : s;
+  return w.length > 1 && /^[가-힣]{2,}$/.test(w[0]) && !LEAD.test(w[0]) ? w[0] : s;
 };
 
 // 경쟁자로 셀 순위 행: 우리, 우리 이름으로 시작하거나 우리 이름의 앞부분인 행(지점·제품·본사), 업체 아닌 이름,
@@ -229,12 +229,15 @@ const MIN_CITED = 3;
 // 업종 답변이 많이 인용한 출처 중, GenRank가 집계한 이 업체 이름이 나온 답의 출처(overview sources)에 없는 곳.
 // 쇼핑몰·공공 사이트는 가게가 정보를 올릴 곳이 아니라 뺀다. 네이버 지도와 플레이스는 같은 곳이라 한 줄로 친다.
 const siteKey = (d) => (/(^|\.)(map|place)\.naver\.com$/.test(d) ? 'naver-place' : d);
-export function sourceGaps(citations, mySources, n = 5, names = [], website = null) {
+// 경쟁 브랜드 자기 사이트(도메인에 순위 행의 영문 이름, 4글자 이상)와 많이 인용된 쪽 제목에 한글이 없는 해외 사이트도 뺀다: 우리 가게가 정보를 올릴 곳이 아니다.
+export function sourceGaps(citations, mySources, n = 5, names = [], website = null, rivalNames = []) {
+  const rivalLabels = rivalNames.map(norm).filter((x) => /^[a-z0-9.-]{4,}$/.test(x)).map((x) => x.replace(/[.-]/g, ''));
+  const away = (d) => rivalLabels.some((l) => d.domain.replace(/[.-]/g, '').includes(l)) || (d.urls?.[0]?.title && !/[가-힣]/.test(d.urls[0].title));
   const mine = new Set((mySources || []).map((s) => siteKey(s.domain)));
   const seen = new Set();
   return (citations.domains || [])
     .filter((d) => d.responses >= MIN_CITED && d.type !== 'shopping' && d.type !== 'public' && !mine.has(siteKey(d.domain)) && !ownOrMeta(d, names, website))
-    .filter((d) => !seen.has(siteKey(d.domain)) && seen.add(siteKey(d.domain)))
+    .filter((d) => !away(d) && !seen.has(siteKey(d.domain)) && seen.add(siteKey(d.domain)))
     .slice(0, n)
     .map((d) => ({
       domain: d.domain,
@@ -387,7 +390,7 @@ export async function buildReport(gr, id, catKey) {
   const trend = (ov.trend || []).find((t) => t.category?.key === cat.key)?.points || [];
   const pts = [...trend].sort((a, b) => a.week_start.localeCompare(b.week_start));
   const last = pts.at(-1), prev = pts.at(-2);
-  const gaps = sourceGaps(cit, ov.sources, 5, names, e.website);
+  const gaps = sourceGaps(cit, ov.sources, 5, names, e.website, rivalRows(matrix.rows || [], e.id, names).map((r) => r.name));
   // 상위 행 가운데 경쟁자로 센 이름 수(같은 브랜드 행은 한 곳).
   const rivalPool = new Set(rivalRows(matrix.rows || [], e.id, names).map((r) => norm(brandOf(r.name)))).size;
 

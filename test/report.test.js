@@ -246,3 +246,18 @@ test('대신 나온 이름: 같은 브랜드의 제품 두 개와 ○호점은 �
   assert.equal(brandOf('카페 노티드'), '카페 노티드');
   assert.equal(brandOf('맥심 모카골드'), '맥심');
 });
+
+test('브랜드·출처: 영문 여러 낱말 브랜드는 자르지 않고, 경쟁 브랜드 사이트·해외 쪽·쇼핑은 빈 출처가 아니다', () => {
+  assert.equal(brandOf('La Roche-Posay'), 'La Roche-Posay');
+  assert.equal(brandOf('Round Lab'), 'Round Lab');
+  const cit = { domains: [
+    { domain: 'aestura.com', type: 'other', responses: 17, urls: [{ url: 'https://aestura.com', title: 'AESTURA' }] },
+    { domain: 'aad.org', type: 'other', responses: 20, urls: [{ url: 'https://aad.org/x', title: 'Retinoid or retinol?' }] },
+    { domain: 'kurly.com', type: 'shopping', responses: 9, urls: [] },
+    { domain: 'map.naver.com', type: 'portal', responses: 8, urls: [] },
+    { domain: 'place.naver.com', type: 'portal', responses: 6, urls: [] },
+    { domain: 'unpa.me', type: 'other', responses: 44, urls: [{ url: 'https://unpa.me/x', title: '겨울 수분크림 추천' }] },
+  ] };
+  const g = sourceGaps(cit, [], 5, ['올리브영'], null, ['Aestura', '라운드랩']);
+  assert.deepEqual(g.map((x) => x.domain), ['map.naver.com', 'unpa.me']);
+});
