@@ -267,9 +267,14 @@ export function actions({ missed, gaps, surfaces, citations, citedWeek, rivalPoo
 }
 
 // 그 AI가 이 업종 답에서 가장 많이 인용한 사이트(업종 인용 자료, 한 주). 없으면 팁을 붙이지 않는다.
-// 받침 있는 글자 뒤엔 '을', 없으면 '를'(영문·숫자로 끝나면 읽는 소리를 알 수 없어 '을(를)').
+// 받침 있는 글자 뒤엔 '을', 없으면 '를'. 사이트 주소는 끝 도메인을 읽는 소리로(.com 컴·.net 넷·.kr 케이알 → 을, .io 아이오·.me 미·.co 코 → 를).
+// 그 밖에 영문·숫자로 끝나면 읽는 소리를 알 수 없어 '을(를)'.
+const TLD_EUL = { com: '을', net: '을', kr: '을', org: '를', io: '를', me: '를', co: '를', ai: '를' };
 export const eul = (w) => {
-  const c = String(w).at(-1)?.charCodeAt(0) ?? 0;
+  const s = String(w);
+  const tld = /\.([a-z]+)$/i.exec(s)?.[1].toLowerCase();
+  if (tld && TLD_EUL[tld]) return TLD_EUL[tld];
+  const c = s.at(-1)?.charCodeAt(0) ?? 0;
   if (c >= 0xac00 && c <= 0xd7a3) return (c - 0xac00) % 28 ? '을' : '를';
   return '을(를)';
 };

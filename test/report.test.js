@@ -220,6 +220,9 @@ test('서식 정리: 묶음 각주·글머리·링크 조각을 지운다', () =
   assert.doesNotMatch(t, /JsAw|\[|\*/);
   assert.equal(eul('스타벅스'), '를');
   assert.equal(eul('올리브영'), '을');
+  assert.equal(eul('kurly.com'), '을');
+  assert.equal(eul('unpa.me'), '를');
+  assert.equal(eul('example.xyz'), '을(를)');
 });
 
 test('검색 AI 팁: 그 AI 답 한 개만 인용한 곳은 붙이지 않는다', () => {
