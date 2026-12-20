@@ -85,7 +85,7 @@ async function find(q) {
         (it) => `<li><a data-nav href="/d/${encodeURIComponent(it.id)}">
           <span class="hit-name">${esc(it.name)}</span>
           <span class="hit-meta">${esc(it.categories.join(' · '))}${it.website ? ` · ${esc(it.website.replace(/^https?:\/\//, ''))}` : ''}</span>
-          <span class="hit-meta ${it.mentions4w > 0 ? '' : 'muted'}">${it.mentions4w > 0 ? `최근 4주 AI 답에 이름 ${n(it.mentions4w)}번` : it.mentions4w == null ? '최근 4주 집계 자료 없음' : '최근 4주 AI 답에 이름이 나온 적 없음'}</span>
+          <span class="hit-meta ${it.mentions4w > 0 ? '' : 'muted'}">${it.mentions4w > 0 ? `최근 4주 모든 업종 AI 답에 이름 ${n(it.mentions4w)}번` : it.mentions4w == null ? '최근 4주 집계 자료 없음' : '최근 4주 AI 답에 이름이 나온 적 없음'}</span>
         </a></li>`,
       )
       .join('')}</ul>`;
@@ -236,7 +236,7 @@ function surfaces(r) {
             <th scope="row">${esc(s.name)}</th>
             <td><span class="num ${zero ? 'down' : ''}">${n(s.mentions)}</span><span class="of">/ 답 ${n(s.trials)}개</span>
               <span class="bar" aria-hidden="true"><i style="width:${(s.mentions / s.trials) * 100}%"></i></span></td>
-            <td>${s.rival ? `${esc(s.rival.name)} <span class="num-s">${n(s.rival.mentions)}번</span>${s.rival.mentions === s.mentions ? ' <span class="tag">우리와 같음</span>' : ''}` : '<span class="muted">상위 업체 모두 0번</span>'}</td>
+            <td>${s.rival ? `${esc(s.rival.name)} <span class="num-s">${n(s.rival.mentions)}번</span>${s.rival.mentions === s.mentions ? ' <span class="tag">우리와 같음</span>' : ''}` : '<span class="muted">비교한 업체 중 이름 나온 곳 없음</span>'}</td>
           </tr>`;
         })
         .join('')}</tbody>
@@ -273,7 +273,7 @@ function questions(real) {
           ? `검색 신호(GenRank.com이 이 질문의 검색 수요로 모은 값) 네이버 PC ${nn(s.naverPc)} · 모바일 ${nn(s.naverMobile)} · 구글 ${nn(s.google)}` : '';
         return `<div class="q">
           <p class="q-text">“${esc(q.text)}”</p>
-          <p class="q-meta">${esc(week(a.weekStart))} AI 답 ${n(a.answers)}개 중 우리 이름 <b class="${a.named ? 'up' : 'down'}">${n(a.named)}번</b>${a.noPick ? ` <span class="muted">(그중 ${n(a.noPick)}개는 업체를 고르지 않은 답)</span>` : ''}${vol ? ` · ${esc(vol)}` : ''}</p>
+          <p class="q-meta">${esc(week(a.weekStart))} AI 답 ${n(a.answers)}개 중 우리 이름 <b class="${a.named ? 'up' : 'down'}">${n(a.named)}번</b>${a.noPick ? ` <span class="muted">(우리 이름 없는 답 중 ${n(a.noPick)}개는 업체를 고르지 않은 답)</span>` : ''}${vol ? ` · ${esc(vol)}` : ''}</p>
           ${a.rivals.length ? `<p class="q-rivals">대신 나온 이름(이 업종 순위 상위 50곳 안의 업체·브랜드, 제품·지점 이름은 첫 낱말 브랜드로 묶음, 답 글에 그 이름이 적힌 답 개수): ${a.rivals.map((x) => `${esc(x.name)} <span class="num-s">${x.count}</span>`).join(', ')}</p>` : ''}
           ${quotes(a.perModel)}
         </div>`;

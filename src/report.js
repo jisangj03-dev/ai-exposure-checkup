@@ -1,5 +1,5 @@
 // 진단서 한 장을 만든다. GenRank.com이 준 값과, 그 원래 답변에서 이 앱이 센 횟수(답 몇 개 중 몇 번)만 쓴다. 다시 가중하거나 새 지수를 만들지 않는다.
-// 요청: overview 1 + matrix·detail·questions·citations 4 + 놓친 질문 답변 1(하루 한도는 질문 수만큼, 최대 6) + 지역 이름 0~1 = 하루 한도로 최대 12. 순위 밖 업체는 overview 1 + rankings 1.
+// 요청: overview 1 + matrix·detail·questions·citations 4 + 놓친 질문 답변 1(하루 한도는 질문 수만큼, 최대 6) + 지역 이름 1 = 하루 한도로 최대 12. 순위 밖 업체는 overview 1 + rankings 1.
 
 const weekKo = (d) => (d ? `${Number(d.slice(5, 7))}월 ${Number(d.slice(8, 10))}일 주` : '');
 
@@ -238,7 +238,7 @@ const MIN_CITED = 3;
 // 업종 답변이 많이 인용한 출처 중, GenRank가 집계한 이 업체 이름이 나온 답의 출처(overview sources)에 없는 곳.
 // 쇼핑몰·공공 사이트는 가게가 정보를 올릴 곳이 아니라 뺀다. 네이버 지도와 플레이스는 같은 곳이라 한 줄로 친다.
 const siteKey = (d) => (/(^|\.)(map|place)\.naver\.com$/.test(d) ? 'naver-place' : d);
-// 쪽 제목이 이 업종 질문과 맞는지: 질문 낱말(흔한 말 뺌)과 겹치는 낱말이 있고, 남의 지역 이름이 없어야 한다.
+// 쪽 제목이 이 업종 질문 낱말과 겹치는지(한쪽 낱말이 다른 쪽에 들어 있어도 겹침으로 봄): 질문 낱말(흔한 말 뺌)과 겹치는 낱말이 있고, 남의 지역 이름이 없어야 한다.
 const STOP = new Set(['추천', '추천해', '좋은', '어디', '순위', '비교', '리뷰', '후기', '가격', '제품', '브랜드', '요즘', '정리', '방법', '가성비', '인기', '최고', '베스트', 'top', '어떤', '뭐가', '있을까요', '해줘', '알려줘', '부탁']);
 const words = (s) => (String(s || '').toLowerCase().match(/[가-힣a-z0-9]{2,}/g) || []).filter((w) => !STOP.has(w));
 const regionBase = (n) => String(n || '').replace(/(특별자치시|특별자치도|광역시|특별시|시|군|구|도)$/, '');
@@ -255,7 +255,7 @@ export function topicFit(questionTexts, regionNames = [], myRegionNames = []) {
 }
 
 // 가게가 정보를 올릴 만한 출처만 남긴다. 쇼핑·공공, 이미 우리 이름이 나온 답의 출처, 우리 사이트·측정 사이트,
-// 경쟁 브랜드 자기 사이트(도메인에 순위 행의 영문 이름, 4글자 이상), 많이 인용된 쪽 제목에 한글이 없는 해외 사이트,
+// 경쟁 브랜드 자기 사이트(도메인에 순위 행의 영문 이름, 4글자 이상), 많이 인용된 쪽 제목에 한글이 없는 곳,
 // 쪽 제목을 모르는 곳(네이버 지도·플레이스는 예외), fits가 있으면 제목이 이 업종 질문과 안 맞는 곳을 뺀다.
 // 인용 수 거르기를 같은 곳 하나로 줄이기보다 먼저 해서, 덜 인용된 지도 주소가 더 인용된 플레이스 주소를 밀어내지 않게 한다.
 function placeable(citations, mySources, names, website, rivalNames, fits, min = 0) {
