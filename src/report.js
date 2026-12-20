@@ -274,12 +274,13 @@ export const eul = (w) => {
   return '을(를)';
 };
 
+// 답 한 개만 인용한 곳은 근거가 약해 붙이지 않는다.
 export function surfaceTip(modelId, citations, week, names = [], website = null, skip = null) {
   let best = null;
   for (const d of citations?.domains || []) {
     if (d.domain === skip || ownOrMeta(d, names, website)) continue;
     const b = (d.by_model || []).find((x) => x.model_id === modelId);
-    if (b?.responses > 0 && (!best || b.responses > best.responses)) best = { domain: d.domain, responses: b.responses, answers: b.answers };
+    if (b?.responses >= 2 && (!best || b.responses > best.responses)) best = { domain: d.domain, responses: b.responses, answers: b.answers };
   }
   if (!best) return null;
   return `${week ? week + ' ' : ''}이 AI의 이 업종 답${best.answers ? ` ${best.answers}개` : ''} 가운데 ${best.responses}개가 ${best.domain}${eul(best.domain)} 인용했습니다. 그곳에 당신 정보가 있는지부터 보세요.`;

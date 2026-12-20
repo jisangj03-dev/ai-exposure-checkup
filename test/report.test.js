@@ -221,3 +221,10 @@ test('서식 정리: 묶음 각주·글머리·링크 조각을 지운다', () =
   assert.equal(eul('스타벅스'), '를');
   assert.equal(eul('올리브영'), '을');
 });
+
+test('검색 AI 팁: 그 AI 답 한 개만 인용한 곳은 붙이지 않는다', () => {
+  const cit = { domains: [{ domain: 'blog.naver.com', by_model: [{ model_id: 'm', responses: 1, answers: 146 }] }] };
+  assert.equal(surfaceTip('m', cit, ''), null);
+  cit.domains[0].by_model[0].responses = 2;
+  assert.match(surfaceTip('m', cit, ''), /146개 가운데 2개/);
+});
