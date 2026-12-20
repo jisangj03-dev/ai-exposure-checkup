@@ -53,7 +53,7 @@ function showHome() {
       <h2>진단서에 들어가는 것</h2>
       <ol>
         <li><b>AI별 성적</b> 최근 4주, 각 AI의 답 몇 개 중 몇 번 우리 이름이 나왔는지.</li>
-        <li><b>놓친 질문</b> GenRank 질문 순위가 높은 질문 가운데 최근 4주 우리 이름이 한 번도 안 나온 것과, 최근 측정 주 답에 대신 나온 이름.</li>
+        <li><b>놓친 질문</b> GenRank 질문 순위가 높은 우리 업종 질문 가운데, 최근 4주 집계에도 가장 최근 측정 주의 답 글에도 우리 이름이 한 번도 없는 것과, 그 답에 대신 나온 업체 이름.</li>
         <li><b>빈 출처</b> 한 주 동안 AI가 우리 업종을 답하며 많이 인용한 사이트 가운데, GenRank가 집계한 ‘우리 이름이 나온 답의 출처’에 없는 곳.</li>
         <li><b>할 일 최대 3가지</b> 위 숫자 가운데 바로 손댈 수 있는 것만 이 앱이 골라 적습니다.</li>
       </ol>
@@ -74,10 +74,10 @@ async function find(q) {
   const me = ++finding;
   box.innerHTML = `<p class="muted">찾는 중…</p>`;
   try {
-    const { items } = await api('/api/search?q=' + encodeURIComponent(q));
+    const { items = [] } = await api('/api/search?q=' + encodeURIComponent(q));
     if (me !== finding) return;
     if (!items.length) {
-      box.innerHTML = `<p class="empty">“${esc(q)}” 검색 결과: 아직 측정 대상에 없는 이름입니다. 다른 이름(간판 이름, 영문)이나 홈페이지 주소로 찾아보세요.</p>`;
+      box.innerHTML = `<p class="empty">“${esc(q)}”(으)로는 찾지 못했습니다. 간판에 적힌 업체 이름이나 영문 이름으로 다시 찾아 보세요.</p>`;
       return;
     }
     box.innerHTML = `<ul class="hits">${items
@@ -139,7 +139,7 @@ function unmeasured(r) {
     <p class="empty">업종 순위에는 아직 없습니다.${r.entity.mentions4w != null ? ` 최근 4주 AI 답에 이름이 나온 횟수는 ${n(r.entity.mentions4w)}번입니다.` : ''} 업종 순위에 들어야 AI별 성적과 놓친 질문을 진단할 수 있습니다.</p>
     ${r.leaders?.list.length ? `<section class="block">
       <h2>‘${esc(r.leaders.name)}’에서 AI 답에 오르는 곳 <small>${esc(week(r.leaders.week))} 순위, ${n(r.leaders.total)}곳 중</small></h2>
-      <p class="muted">손님이 AI에게 이 업종을 물으면 지금 이 이름들이 나옵니다. 눌러서 그곳의 진단서를 보면, 어떤 질문과 출처에서 이름이 나오는지 알 수 있습니다.</p>
+      <p class="muted">이 업종 순위 상위 ${r.leaders.list.length}곳입니다. AI 답에 이름이 가장 많이 오른 곳들입니다. 눌러서 그곳의 진단서를 보면, 어떤 질문과 출처에서 이름이 나오는지 알 수 있습니다.</p>
       <ol class="list">${r.leaders.list.map((x) => `<li><a data-nav href="${reportPath(x.id)}">${esc(x.name)}</a> <span class="num-s">${x.rank}위</span></li>`).join('')}</ol>
     </section>` : `<p class="muted">GenRank.com에 이 업체의 업종이 아직 잡혀 있지 않아, 견줄 상위 업체도 보여 드릴 수 없습니다. 같은 업종의 다른 업체 이름으로 찾아보면 그 업종의 순위를 볼 수 있습니다.</p>`}
     <p><a data-nav href="/">다른 업체 찾기</a></p>
@@ -174,7 +174,7 @@ function report(r) {
     ${regions(r.regions)}
     ${co(r.coMentions)}
 
-    <p class="source">출처: <a href="https://www.genrank.com/ko-kr/c/${encodeURIComponent(c.key)}" rel="noopener">GenRank.com ‘${esc(c.name)}’ 순위</a>, ${esc(week(r.measuredWeek))} 측정. 순위·AI별 성적·인용 수는 GenRank.com 측정값이고, 놓친 질문의 ‘답 몇 개 중 몇 번’과 ‘대신 나온 이름’은 이 앱이 원래 답에서 센 것입니다. AI 답에 이름이 나온 횟수를 셀 뿐, 업체의 품질을 평가하거나 추천하지 않습니다.</p>
+    <p class="source">출처: <a href="https://www.genrank.com/ko-kr/c/${encodeURIComponent(c.key)}" rel="noopener">GenRank.com ‘${esc(c.name)}’ 순위</a>, ${esc(week(r.measuredWeek))} 측정. 순위·AI별 횟수·인용 수는 GenRank.com 측정값입니다(AI별 성적은 ${r.window ? esc(week(r.window.from_week)) + '부터 ' : ''}4주 합계, 놓친 질문·빈 출처는 한 주). 놓친 질문의 ‘답 몇 개 중 몇 번’과 ‘대신 나온 이름’, AI별 표에서 고른 ‘가장 많이 나온 곳’은 이 앱이 업체 아닌 이름과 우리 지점을 빼고 센 것입니다. AI 답에 이름이 나온 횟수를 셀 뿐, 업체의 품질을 평가하거나 추천하지 않습니다.</p>
 
     <footer class="doc-foot">
       <button type="button" class="ghost" onclick="print()">인쇄 · PDF로 저장</button>
@@ -202,7 +202,7 @@ function regions(list) {
   if (!list?.length) return '';
   return `<section class="block">
     <h2>지역 질문 순위 <small>지역 지수</small></h2>
-    <p class="muted">‘지역 + 업종’ 질문에서 이 업체가 순위에 든 지역입니다.</p>
+    <p class="muted">‘지역 + 업종’ 질문에서 이 업체가 순위에 든 지역입니다. 순위는 그 지역 질문 안의 자리이며, 몇 곳 가운데인지는 GenRank.com이 주지 않습니다.</p>
     <ul class="list">${list.map((g) => `<li>${esc(g.name)} <span class="num-s">질문 ${n(g.questions)}개${g.best ? ` · 가장 좋은 순위 ${g.best}위` : ''}</span></li>`).join('')}</ul>
   </section>`;
 }
@@ -211,6 +211,7 @@ function todo(actions) {
   if (!actions.length) return '';
   return `<section class="block todo">
     <h2>할 일 ${actions.length}가지 <small>이 앱의 해석</small></h2>
+    <p class="muted">고른 업종 기준입니다. 위의 업종 칩을 누르면 다른 업종 기준으로 바뀝니다.</p>
     <ol>${actions
       .map((a) => `<li><p class="todo-title">${esc(a.title)}</p><p>${esc(a.why)}</p>${a.tip ? `<p class="tip">${esc(a.tip)}</p>` : ''}</li>`)
       .join('')}</ol>
@@ -220,11 +221,11 @@ function todo(actions) {
 function surfaces(r) {
   const w = r.window ? `${week(r.window.from_week)} ~ ${week(r.window.to_week)}` : '최근 4주';
   if (!r.surfaces.some((s) => s.measured))
-    return `<section class="block"><h2>AI별 성적</h2><p class="muted">GenRank.com이 이 업종에는 AI별 성적을 내지 않습니다.${r.categories?.length > 1 ? ' 위의 다른 업종을 눌러 보세요.' : ''}</p></section>`;
+    return `<section class="block"><h2>AI별 성적</h2><p class="muted">이 업종에서는 우리 이름의 AI별 측정이 없습니다.${r.categories?.length > 1 ? ' 위의 다른 업종을 눌러 보세요.' : ''}</p></section>`;
   return `<section class="block">
     <h2>AI별 성적 <small>${esc(w)}</small></h2>
     <table class="grid">
-      <thead><tr><th scope="col">AI</th><th scope="col">우리 이름</th><th scope="col">우리 말고 가장 많이 나온 곳 <small>이 업종 상위 ${n(r.rivalPool)}곳(우리 제외) 중</small></th></tr></thead>
+      <thead><tr><th scope="col">AI</th><th scope="col">우리 이름</th><th scope="col">우리 말고 가장 많이 나온 곳 <small>이 업종 순위 상위 행 가운데 우리 지점·업체 아닌 이름을 뺀 ${n(r.rivalPool)}곳 중</small></th></tr></thead>
       <tbody>${r.surfaces
         .map((s) => {
           if (!s.measured) return `<tr><th scope="row">${esc(s.name)}</th><td colspan="2" class="muted">측정 안 됨</td></tr>`;
@@ -233,7 +234,7 @@ function surfaces(r) {
             <th scope="row">${esc(s.name)}</th>
             <td><span class="num ${zero ? 'down' : ''}">${n(s.mentions)}</span><span class="of">/ 답 ${n(s.trials)}개</span>
               <span class="bar" aria-hidden="true"><i style="width:${(s.mentions / s.trials) * 100}%"></i></span></td>
-            <td>${s.rival ? `${esc(s.rival.name)} <span class="num-s">${n(s.rival.mentions)}번</span>` : '<span class="muted">상위 업체 모두 0번</span>'}</td>
+            <td>${s.rival ? `${esc(s.rival.name)} <span class="num-s">${n(s.rival.mentions)}번</span>${s.rival.mentions === s.mentions ? ' <span class="tag">우리와 같음</span>' : ''}` : '<span class="muted">상위 업체 모두 0번</span>'}</td>
           </tr>`;
         })
         .join('')}</tbody>
@@ -255,8 +256,8 @@ function nearly(list) {
   const real = (list || []).filter((q) => q.answers);
   if (!real.length) return '';
   return `<section class="block">
-    <h2>이름이 또렷하지 않은 질문</h2>
-    <p class="muted">최근 4주 GenRank 집계에는 이 업체로 잡히지 않았지만, 가장 최근 측정 주 답에는 이름(제품·지점 이름 포함)이 나온 질문입니다. 업체 이름으로 또렷이 나오게 하는 것이 할 일입니다.</p>
+    <h2>답에는 나오지만 GenRank 집계에서 빠진 질문</h2>
+    <p class="muted">가장 최근 측정 주 답 글에는 우리 이름이 나왔는데, 최근 4주 GenRank 집계에는 이 업체로 잡히지 않은 질문입니다. GenRank가 그 이름을 제품·지점·구매처로 잡았을 수 있습니다. 답 글에서 우리 업체 이름이 어떻게 쓰였는지 확인해 보세요.</p>
     ${questions(real)}
   </section>`;
 }
@@ -267,11 +268,11 @@ function questions(real) {
         const a = q.answers;
         const s = q.signals;
         const vol = s && (s.naverPc != null || s.naverMobile != null || s.google != null)
-          ? `검색 신호 네이버 PC ${nn(s.naverPc)} · 모바일 ${nn(s.naverMobile)} · 구글 ${nn(s.google)}` : '';
+          ? `검색 신호(GenRank.com이 이 질문의 검색 수요로 모은 값) 네이버 PC ${nn(s.naverPc)} · 모바일 ${nn(s.naverMobile)} · 구글 ${nn(s.google)}` : '';
         return `<div class="q">
           <p class="q-text">“${esc(q.text)}”</p>
-          <p class="q-meta">${esc(week(a.weekStart))} AI 답 ${n(a.answers)}개 중 우리 이름 <b class="${a.named ? 'up' : 'down'}">${n(a.named)}번</b>${vol ? ` · ${esc(vol)}` : ''}</p>
-          ${a.rivals.length ? `<p class="q-rivals">대신 나온 이름(GenRank 이 업종 순위에 있는 이름만, 답 개수): ${a.rivals.map((x) => `${esc(x.name)} <span class="num-s">${x.count}</span>`).join(', ')}</p>` : ''}
+          <p class="q-meta">${esc(week(a.weekStart))} AI 답 ${n(a.answers)}개 중 우리 이름 <b class="${a.named ? 'up' : 'down'}">${n(a.named)}번</b>${a.noPick ? ` <span class="muted">(업체를 고르지 않은 답 ${n(a.noPick)}개 포함)</span>` : ''}${vol ? ` · ${esc(vol)}` : ''}</p>
+          ${a.rivals.length ? `<p class="q-rivals">대신 나온 이름(이 업종 순위 상위 50곳 안의 업체 이름만, 나온 답 개수): ${a.rivals.map((x) => `${esc(x.name)} <span class="num-s">${x.count}</span>`).join(', ')}</p>` : ''}
           ${quotes(a.perModel)}
         </div>`;
       })
@@ -295,7 +296,7 @@ function gaps(r) {
       .map(
         (g) => `<li><span class="dom">${esc(g.domain)}</span> ${g.type && g.type !== '기타' ? `<span class="tag">${esc(g.type)}</span>` : ''}
           <span class="num-s">답 ${n(g.responses)}개가 인용</span>
-          ${g.page?.title && g.page.title !== g.domain ? `<br><span class="muted">가장 많이 인용된 쪽: ${esc(g.page.title)}</span>` : ''}</li>`,
+          ${g.page?.title && !/^(https?:\/\/)?[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(g.page.title.trim()) ? `<br><span class="muted">가장 많이 인용된 쪽: ${esc(g.page.title)}</span>` : ''}</li>`,
       )
       .join('')}</ul>
   </section>`;
@@ -325,6 +326,7 @@ function errorBlock(err) {
   if (code === 'QUOTA_LOW')
     return `<p class="warn">오늘 남은 조회 양이 적어 새 진단서는 잠시 멈췄습니다. 이미 만들어진 진단서는 열립니다.</p>`;
   if (code === 'GONE' || err.status === 410) return `<p class="empty">이 업체는 측정 목록에서 빠졌습니다. <a data-nav href="/">다른 업체 찾기</a></p>`;
+  if (code === 'BAD_ID' || code === 'BAD_QUERY' || err.status === 400) return `<p class="empty">주소가 잘못됐습니다. <a data-nav href="/">이름으로 찾기</a></p>`;
   if (err.status === 404 || code === 'NOT_FOUND') return `<p class="empty">이 주소의 업체를 찾지 못했습니다. <a data-nav href="/">이름으로 찾기</a></p>`;
   return `<p class="warn">불러오지 못했습니다. <button type="button" class="ghost" data-retry>다시 시도</button></p>`;
 }

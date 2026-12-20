@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildReport, quoteAround, plain, surfaceTip, pickCategory, readAnswers, sourceGaps } from '../src/report.js';
+import { buildReport, quoteAround, plain, surfaceTip, pickCategory, readAnswers, sourceGaps, notBusiness, isBranch, rivalRows, ownOrMeta, actions, eul } from '../src/report.js';
 import { mockFetch } from '../src/mock.js';
 
 test('진단서: 가짜 응답으로 한 장 만들기', async () => {
@@ -13,8 +13,8 @@ test('진단서: 가짜 응답으로 한 장 만들기', async () => {
   const gem = r.surfaces.find((s) => s.modelId === 'google/gemini-3.5-flash-lite');
   assert.equal(gem.measured, false);
   assert.equal(gem.mentions, null);
-  // Naver AI Briefing: 답 36개 중 0번, 최다 경쟁자 예시B치과 14번
-  const nb = r.surfaces.find((s) => s.name === 'Naver AI Briefing');
+  // 네이버 AI 브리핑(API 이름 Naver AI Briefing): 답 36개 중 0번, 최다 경쟁자 예시B치과 14번
+  const nb = r.surfaces.find((s) => s.name === '네이버 AI 브리핑');
   assert.deepEqual([nb.trials, nb.mentions, nb.rival.name, nb.rival.mentions], [36, 0, '예시B치과', 14]);
   // 4주 동안 나온 q-best는 놓친 질문이 아니다
   assert.deepEqual(r.missed.map((q) => q.slug), ['q-price', 'q-night', 'q-kids']);
@@ -27,7 +27,7 @@ test('진단서: 가짜 응답으로 한 장 만들기', async () => {
   assert.equal(r.gaps[0].domain, 'modoodoc.example');
   assert.deepEqual(r.actions.map((a) => a.kind), ['question', 'source', 'surface']);
   // 네이버 표면 팁은 그 표면이 가장 많이 인용한 곳(blog.naver.com)을 숫자와 함께 말한다
-  assert.match(r.actions[2].title, /Naver AI Briefing/);
+  assert.match(r.actions[2].title, /네이버 AI 브리핑/);
   assert.match(r.actions[2].tip, /20개 가운데 9개가 blog\.naver\.com/);
   // 지역 순위: 이름은 /regions에서, 가장 좋은 순위와 질문 수
   assert.deepEqual(r.regions, [{ id: 'rg-1', name: '예시구', questions: 2, best: 2 }]);
@@ -156,4 +156,68 @@ test('대신 나온 이름: 업종 순위 행만 세고 지점은 본점으로 �
 test('서식 정리: 마크다운 링크는 글자만, 표 구분 줄은 지운다', () => {
   assert.equal(plain('[스타벅스 메뉴](https://x.example/a) 보기').trim(), '스타벅스 메뉴 보기');
   assert.doesNotMatch(plain('| a | b |\n|:---|---:|'), /---/);
+});
+
+test('업체 아닌 이름: 원두 산지·일반 명사·플랫폼은 거르고 가게 이름은 남긴다', () => {
+  for (const x of ['Brazil Cerrado coffee bean', '콜롬비아 수프리모', '브라질 산토스', '네이버 예약', '카카오맵']) assert.ok(notBusiness(x), x);
+  for (const x of ['모모스커피', '준오헤어', '스타벅스']) assert.ok(!notBusiness(x), x);
+});
+
+test('지점 판정: 우리 이름 + 지점 꼬리만 우리, 호환 제품은 아님', () => {
+  assert.ok(isBranch('준오헤어 홍대1호점', ['준오헤어']));
+  assert.ok(isBranch('스타벅스 강남R점', ['스타벅스']));
+  assert.ok(isBranch('스타벅스', ['스타벅스']));
+  assert.ok(!isBranch('스타벅스 호환 캡슐', ['스타벅스']));
+});
+
+test('경쟁자 행: 우리·우리 지점·산지·다른 업체의 제품 행은 빠진다', () => {
+  const rows = [
+    { id: 'me', name: '준오헤어', pinned: true }, { id: 'b1', name: '준오헤어 홍대1호점' },
+    { id: 'm', name: '모모스커피' }, { id: 'm2', name: '모모스커피 스페셜티 아메리카노 스틱' },
+    { id: 'o', name: 'Brazil Cerrado coffee bean' }, { id: 'n', name: '네이버 예약' }, { id: 'r', name: '리안헤어' },
+  ];
+  assert.deepEqual(rivalRows(rows, 'me', ['준오헤어']).map((r) => r.id), ['m', 'r']);
+});
+
+test('답 세기: 제품 행은 업체로 묶고, 호환 캡슐은 우리도 경쟁자도 아니며, 업체를 고르지 않은 답은 따로 센다', () => {
+  const rows = [{ id: 'me', name: '스타벅스', pinned: true }, { id: 'm', name: '모모스커피' }, { id: 'm2', name: '모모스커피 스페셜티 아메리카노 스틱' }, { id: 'o', name: '브라질 산토스' }];
+  const res = { week_start: '2026-12-20', responses: [
+    { status: 'ok', model_id: 'a', response_text: '모모스커피 스틱과 스타벅스 호환 캡슐을 추천합니다.', entities: [
+      { id: 'm2', name: '모모스커피 스페셜티 아메리카노 스틱', rank: 1 }, { id: 'x', name: '스타벅스 호환 캡슐', rank: 2 }, { id: 'o', name: '브라질 산토스', rank: 3 }] },
+    { status: 'ok', model_id: 'b', response_text: '어느 지역이세요? 알려 주시면 찾아 드릴게요.', entities: [] },
+  ] };
+  const a = readAnswers(res, 'me', [{ model_id: 'b', name: 'Naver AI Tab' }], ['스타벅스'], rows);
+  assert.deepEqual(a.rivals, [{ name: '모모스커피', count: 1 }]);
+  assert.equal(a.noPick, 1);
+  assert.equal(a.perModel.find((p) => p.model === '네이버 AI 탭').mine, false);
+});
+
+test('빈 출처: 홈페이지가 없어도 영문 별칭 도메인, 쇼핑 연결·앱 장터, 인용이 얇은 곳은 뺀다', () => {
+  const names = ['올리브영', 'Olive Young'];
+  assert.ok(ownOrMeta({ domain: 'oliveyoung.co.kr', urls: [] }, names, null));
+  assert.ok(ownOrMeta({ domain: 'product.shopping.naver.com', urls: [] }, names, null));
+  assert.ok(ownOrMeta({ domain: 'play.google.com', urls: [] }, names, null));
+  assert.ok(!ownOrMeta({ domain: 'hwahae.co.kr', urls: [] }, names, null));
+  const gaps = sourceGaps({ domains: [{ domain: 'thin.example', responses: 2 }, { domain: 'hwahae.co.kr', responses: 7 }] }, [], 5, names, null);
+  assert.deepEqual(gaps.map((g) => g.domain), ['hwahae.co.kr']);
+});
+
+test('할 일: 대신 나온 업체가 없는 질문은 올리지 않고, 출처 팁은 할 일 2와 같은 곳을 피한다', () => {
+  const missed = [{ text: '드라이기 추천', answers: { answers: 4, named: 0, noPick: 0, rivals: [], weekStart: '2026-12-20' } }];
+  const citations = { domains: [
+    { domain: 'a.example', responses: 9, by_model: [{ model_id: 'm', responses: 5, answers: 10 }] },
+    { domain: 'b.example', responses: 4, by_model: [{ model_id: 'm', responses: 3, answers: 10 }] }] };
+  const gaps = sourceGaps(citations, [], 5);
+  const surfaces = [{ modelId: 'm', name: '네이버 AI 탭', measured: true, scored: true, trials: 20, mentions: 0, rival: { name: '가', mentions: 5 } }];
+  const out = actions({ missed, gaps, surfaces, citations, citedWeek: '2026-12-20', rivalPool: 10 });
+  assert.deepEqual(out.map((a) => a.kind), ['source', 'surface']);
+  assert.match(out[0].title, /있는지 확인하세요/);
+  assert.match(out[1].tip, /b\.example을\(를\) 인용/);
+});
+
+test('서식 정리: 묶음 각주·글머리·링크 조각을 지운다', () => {
+  const t = plain('예약은 JsAw_32 이나 [1.2.6] 전화 [1, 2, 3] * 특징: 친절');
+  assert.doesNotMatch(t, /JsAw|\[|\*/);
+  assert.equal(eul('스타벅스'), '를');
+  assert.equal(eul('올리브영'), '을');
 });
